@@ -7,10 +7,13 @@ import io
 import json
 import math
 import os
+import re
 import secrets
 import sys
 import tempfile
 import unicodedata
+import urllib.error
+import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 from copy import deepcopy
@@ -176,10 +179,13 @@ GERMAN_MONTH_NAMES = {
     11: "November",
     12: "Dezember",
 }
-APP_VERSION = "1.5.11"
+APP_VERSION = "1.5.12"
 APP_PUBLISHER = "Christian Payns"
 APP_SLUG = "VerhinderungspflegeDesktop"
 PROTECTED_PROJECT_FORMAT = "vhp-dpapi-v1"
+GITHUB_REPOSITORY = "helpdeskpayns-a11y/Verhinderungspflege"
+GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPOSITORY}/releases"
+GITHUB_LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/latest"
 
 
 def num(value):
@@ -211,6 +217,26 @@ def split_postal_city(text):
     if len(parts) == 2 and parts[0].isdigit():
         return parts[0], parts[1]
     return "", value
+
+
+def version_tuple(value):
+    text = str(value or "").strip()
+    if text.lower().startswith("v"):
+        text = text[1:]
+    parts = []
+    for piece in text.split("."):
+        match = re.search(r"\d+", piece)
+        parts.append(int(match.group(0)) if match else 0)
+    while len(parts) < 3:
+        parts.append(0)
+    return tuple(parts[:3])
+
+
+def version_label(value):
+    text = str(value or "").strip()
+    if text.lower().startswith("v"):
+        text = text[1:]
+    return text or APP_VERSION
 
 
 def base_template():
@@ -1277,6 +1303,7 @@ class App(tk.Tk):
                 [
                     ("Dokumentation", self.open_documentation),
                     ("Druckhinweise", self.show_print_help),
+                    ("Auf Updates prüfen", self.check_for_updates),
                     ("Versionsinfo", self.show_version_info),
                 ],
             ),
@@ -1355,10 +1382,129 @@ class App(tk.Tk):
                 "- Monats-, Quartals- und Jahresauswertungen\n"
                 "- PDF-Ausgabe und Windows-Installation\n"
                 "- DSGVO-Basispaket mit geschützten Projektdateien\n"
-                "- PIN-Schutz, automatische Sperre und Löschfristen"
+                "- PIN-Schutz, automatische Sperre und Löschfristen\n"
+                "- Updateprüfung über GitHub Releases"
             ),
             parent=self,
         )
+
+    def fetch_latest_release_info(self):
+        request = urllib.request.Request(
+            GITHUB_LATEST_RELEASE_API,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": f"{APP_SLUG}/{APP_VERSION}",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def latest_release_download_url(self, release_info):
+        assets = release_info.get("assets") or []
+        preferred_names = [
+            "VerhinderungspflegeDesktopSetup.exe",
+            "VerhinderungspflegeDesktop.exe",
+        ]
+        for preferred in preferred_names:
+            for asset in assets:
+                if (asset.get("name") or "").strip().lower() == preferred.lower():
+                    return asset.get("browser_download_url") or release_info.get("html_url") or GITHUB_RELEASES_URL
+        return release_info.get("html_url") or GITHUB_RELEASES_URL
+
+    def open_web_target(self, target_url, title):
+        try:
+            os.startfile(target_url)
+            return True
+        except OSError as exc:
+            messagebox.showerror(title, f"Der Link konnte nicht geöffnet werden:\n{exc}", parent=self)
+            return False
+
+    def check_for_updates(self):
+        try:
+            release_info = self.fetch_latest_release_info()
+        except urllib.error.HTTPError as exc:
+            details = f"HTTP-Fehler: {exc.code}"
+            if exc.code == 404:
+                details += (
+                    "\n\nDie GitHub-Releases sind derzeit nicht öffentlich erreichbar."
+                    "\nFalls das Repository privat ist, muss es für die Updateprüfung öffentlich gestellt werden."
+                )
+            messagebox.showerror(
+                "Updateprüfung",
+                f"Die Release-Informationen konnten nicht geladen werden.\n{details}",
+                parent=self,
+            )
+            self.status_var.set("Updateprüfung fehlgeschlagen")
+            return
+        except urllib.error.URLError as exc:
+            messagebox.showerror(
+                "Updateprüfung",
+                f"Die Updateprüfung konnte nicht durchgeführt werden:\n{exc.reason}",
+                parent=self,
+            )
+            self.status_var.set("Updateprüfung fehlgeschlagen")
+            return
+        except Exception as exc:
+            messagebox.showerror("Updateprüfung", f"Die Updateprüfung ist fehlgeschlagen:\n{exc}", parent=self)
+            self.status_var.set("Updateprüfung fehlgeschlagen")
+            return
+
+        latest_tag = release_info.get("tag_name") or release_info.get("name") or APP_VERSION
+        latest_version = version_label(latest_tag)
+        current_version = version_label(APP_VERSION)
+        latest_published = release_info.get("published_at") or ""
+        published_text = ""
+        if latest_published:
+            try:
+                published_dt = datetime.fromisoformat(latest_published.replace("Z", "+00:00"))
+                published_text = published_dt.strftime("%d.%m.%Y")
+            except ValueError:
+                published_text = latest_published
+        download_url = self.latest_release_download_url(release_info)
+        release_page = release_info.get("html_url") or GITHUB_RELEASES_URL
+
+        if version_tuple(latest_version) > version_tuple(current_version):
+            lines = [
+                "Es ist eine neuere Version verfügbar.",
+                "",
+                f"Installierte Version: {current_version}",
+                f"Neueste Version: {latest_version}",
+            ]
+            if published_text:
+                lines.append(f"Veröffentlicht am: {published_text}")
+            if messagebox.askyesno("Updateprüfung", "\n".join(lines + ["", "Download jetzt öffnen?"]), parent=self):
+                if self.open_web_target(download_url, "Updateprüfung"):
+                    self.status_var.set(f"Update {latest_version} geöffnet")
+            else:
+                self.status_var.set(f"Update {latest_version} verfügbar")
+            return
+
+        if version_tuple(latest_version) == version_tuple(current_version):
+            lines = [
+                "Die installierte Version ist aktuell.",
+                "",
+                f"Installierte Version: {current_version}",
+                f"GitHub-Release: {latest_version}",
+            ]
+            if published_text:
+                lines.append(f"Veröffentlicht am: {published_text}")
+            if messagebox.askyesno("Updateprüfung", "\n".join(lines + ["", "Release-Seite öffnen?"]), parent=self):
+                if self.open_web_target(release_page, "Updateprüfung"):
+                    self.status_var.set("GitHub-Release geöffnet")
+            else:
+                self.status_var.set("App ist aktuell")
+            return
+
+        messagebox.showinfo(
+            "Updateprüfung",
+            (
+                "Die installierte Version ist neuer als das aktuell veröffentlichte GitHub-Release.\n\n"
+                f"Installierte Version: {current_version}\n"
+                f"GitHub-Release: {latest_version}"
+            ),
+            parent=self,
+        )
+        self.status_var.set("Installierte Version ist neuer als GitHub-Release")
 
     def open_data_folder(self):
         target = self.secure_projects_directory()

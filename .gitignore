@@ -1,0 +1,12 @@
+__pycache__/
+01_Kernqualifikation/
+build/
+dist/
+installer_output/
+pdf_debug/
+*.vhp
+Hasan.json
+Meryem.json
+siggi.json
+monthly_form_preview.html
+*.log

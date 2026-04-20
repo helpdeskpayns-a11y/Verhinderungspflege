@@ -1,0 +1,4289 @@
+﻿import base64
+import calendar
+import ctypes
+import hashlib
+import hmac
+import io
+import json
+import math
+import os
+import secrets
+import sys
+import tempfile
+import unicodedata
+import zipfile
+import xml.etree.ElementTree as ET
+from copy import deepcopy
+from csv import writer
+from datetime import datetime, timedelta
+from html import escape
+from pathlib import Path
+from ctypes import wintypes
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+from PIL import Image as PILImage
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.graphics.charts.piecharts import Pie
+from reportlab.graphics.shapes import Drawing, String
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Image as PlatypusImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+MONTHS = {
+    "Jan.": "Januar",
+    "Feb.": "Februar",
+    "März": "März",
+    "Apr.": "April",
+    "Mai": "Mai",
+    "Jun.": "Juni",
+    "Jul.": "Juli",
+    "Aug.": "August",
+    "Sep.": "September",
+    "Okt.": "Oktober",
+    "Nov.": "November",
+    "Dez.": "Dezember",
+}
+REASON_OPTIONS = ["Sonstige Gründe", "Krankheit", "Urlaub"]
+RELATIONSHIP_OPTIONS = ["verwandt / verschwägert bis 2. Grad", "Nicht verwandt / verschwägert"]
+RESIDENCE_OPTIONS = ["lebt nicht im selben Haushalt", "lebt im selben Haushalt"]
+YES_NO_OPTIONS = ["Ja", "Nein"]
+SUPPORTED_HEALTH_INSURANCES = [
+    "AOK - Die Gesundheitskasse für Niedersachsen",
+    "AOK - Die Gesundheitskasse in Hessen",
+    "AOK Baden-Württemberg",
+    "AOK Bayern - Die Gesundheitskasse",
+    "AOK Bremen / Bremerhaven",
+    "AOK Nordost - Die Gesundheitskasse",
+    "AOK NordWest - Die Gesundheitskasse",
+    "AOK PLUS - Die Gesundheitskasse für Sachsen und Thüringen",
+    "AOK Rheinland/Hamburg - Die Gesundheitskasse",
+    "AOK Rheinland-Pfalz/Saarland - Die Gesundheitskasse",
+    "AOK Sachsen-Anhalt - Die Gesundheitskasse",
+    "Audi BKK",
+    "BAHN-BKK",
+    "BARMER",
+    "BERGISCHE KRANKENKASSE",
+    "Bertelsmann BKK",
+    "Betriebskrankenkasse der G.M. Pfaff AG",
+    "Betriebskrankenkasse EWE",
+    "Betriebskrankenkasse Miele",
+    "Betriebskrankenkasse Mobil",
+    "Betriebskrankenkasse PricewaterhouseCoopers",
+    "Betriebskrankenkasse Technoform",
+    "BIG direkt gesund",
+    "BKK Akzo Nobel Bayern",
+    "BKK B. Braun Aesculap",
+    "BKK Deutsche Bank AG",
+    "BKK Diakonie",
+    "BKK EUREGIO",
+    "BKK evm",
+    "BKK exklusiv",
+    "BKK Faber-Castell & Partner",
+    "BKK firmus",
+    "BKK Freudenberg",
+    "BKK GILDEMEISTER SEIDENSTICKER",
+    "BKK Groz-Beckert",
+    "BKK Herkules",
+    "BKK Linde",
+    "BKK MAHLE",
+    "bkk melitta hmr",
+    "BKK mkk - meine krankenkasse",
+    "BKK MTU",
+    "BKK Pfalz",
+    "BKK ProVita",
+    "BKK Public",
+    "BKK Rieker.RICOSTA.Weisser",
+    "BKK Salzgitter",
+    "BKK Scheufelen",
+    "BKK Schwarzwald-Baar-Heuberg",
+    "BKK VDN",
+    "BKK VerbundPlus",
+    "BKK WERRA-MEISSNER",
+    "BKK WIRTSCHAFT UND FINANZEN",
+    "BKK_DürkoppAdler",
+    "BKK24",
+    "BKK-Würth",
+    "BMW BKK",
+    "Bosch BKK",
+    "Continentale Betriebskrankenkasse",
+    "DAK-Gesundheit",
+    "Debeka BKK",
+    "energie-Betriebskrankenkasse",
+    "EY Betriebskrankenkasse",
+    "Handelskrankenkasse (hkk)",
+    "Heimat Krankenkasse",
+    "HEK - Hanseatische Krankenkasse",
+    "IKK - Die Innovationskasse",
+    "IKK classic",
+    "IKK gesund plus",
+    "IKK Südwest",
+    "INNUNGSKRANKENKASSE BRANDENBURG UND BERLIN",
+    "KARL MAYER BKK",
+    "Kaufmännische Krankenkasse - KKH",
+    "KNAPPSCHAFT",
+    "Koenig & Bauer BKK",
+    "Krones Betriebskrankenkasse",
+    "Mercedes-Benz BKK",
+    "Merck BKK",
+    "mhplus Betriebskrankenkasse",
+    "novitas bkk",
+    "Pronova BKK",
+    "R+V Betriebskrankenkasse",
+    "Salus BKK",
+    "SECURVITA BKK",
+    "Siemens-Betriebskrankenkasse (SBK)",
+    "SKD BKK",
+    "Sozialversicherung für Landwirtschaft, Forsten und Gartenbau (SVLFG)",
+    "Südzucker BKK",
+    "Techniker Krankenkasse",
+    "TUI BKK",
+    "VIACTIV Krankenkasse",
+    "vivida bkk",
+    "WMF BKK",
+    "ZF BKK",
+]
+CARE_DEPENDENT_FIELDS = [
+    ("name", "Name"),
+    ("insurance_number", "Versichertennummer"),
+    ("health_insurance", "Krankenkasse"),
+    ("birth_date", "Geburtsdatum (TT.MM.JJJJ)"),
+    ("care_level", "Pflegegrad"),
+    ("street", "Straße"),
+    ("house_number", "Hausnummer"),
+    ("postal_code", "PLZ"),
+    ("city", "Ort"),
+    ("bank", "Bank"),
+    ("bic", "BIC"),
+    ("iban", "IBAN"),
+]
+MONTH_NUMBER_BY_NAME = {unicodedata.normalize("NFC", name): index for index, name in enumerate(MONTHS.values(), start=1)}
+GERMAN_WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+GERMAN_MONTH_NAMES = {
+    1: "Januar",
+    2: "Februar",
+    3: "März",
+    4: "April",
+    5: "Mai",
+    6: "Juni",
+    7: "Juli",
+    8: "August",
+    9: "September",
+    10: "Oktober",
+    11: "November",
+    12: "Dezember",
+}
+APP_VERSION = "1.5.11"
+APP_PUBLISHER = "Christian Payns"
+APP_SLUG = "VerhinderungspflegeDesktop"
+PROTECTED_PROJECT_FORMAT = "vhp-dpapi-v1"
+
+
+def num(value):
+    try:
+        return float(str(value).replace(",", "."))
+    except Exception:
+        return 0.0
+
+
+def excel_date(value):
+    return (datetime(1899, 12, 30) + timedelta(days=num(value))).strftime("%d.%m.%Y")
+
+
+def split_street_house(text):
+    value = (text or "").strip()
+    if not value:
+        return "", ""
+    parts = value.rsplit(" ", 1)
+    if len(parts) == 2 and any(ch.isdigit() for ch in parts[1]):
+        return parts[0], parts[1]
+    return value, ""
+
+
+def split_postal_city(text):
+    value = (text or "").strip()
+    if not value:
+        return "", ""
+    parts = value.split(" ", 1)
+    if len(parts) == 2 and parts[0].isdigit():
+        return parts[0], parts[1]
+    return "", value
+
+
+def base_template():
+    return {
+        "year": datetime.now().year,
+        "insured_person": "",
+        "insurance_number": "",
+        "care_person": "",
+        "replacement_person": "",
+        "reason": "",
+        "relationship": "",
+        "residence": "",
+        "home_care_last_6_months": "",
+        "short_term_care_transfer": 0.0,
+        "annual_budget": 3539.0,
+        "annual_days_limit": 56.0,
+        "hourly_limit": 8.0,
+        "hourly_wage": 0.0,
+        "retention_until": "",
+        "retention_note": "",
+    }
+
+
+def months_template():
+    return {name: [] for name in MONTHS.values()}
+
+
+def customer_record_template(name="", insurance_number=""):
+    base = base_template()
+    base["insured_person"] = name
+    base["insurance_number"] = insurance_number
+    return {"base": base, "months": months_template()}
+
+
+def customer_key(name, insurance_number=""):
+    return (insurance_number or name or "kunde").strip()
+
+
+def safe_filename_part(value):
+    normalized = unicodedata.normalize("NFC", (value or "").strip())
+    cleaned = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in normalized)
+    cleaned = cleaned.strip("_")
+    return cleaned or "kunde"
+
+
+def resource_path(relative_path):
+    base_path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return base_path / relative_path
+
+
+class DATA_BLOB(ctypes.Structure):
+    _fields_ = [
+        ("cbData", wintypes.DWORD),
+        ("pbData", ctypes.POINTER(ctypes.c_byte)),
+    ]
+
+
+def _blob_from_bytes(value):
+    raw = bytes(value or b"")
+    if raw:
+        buffer = ctypes.create_string_buffer(raw)
+        blob = DATA_BLOB(len(raw), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte)))
+    else:
+        buffer = None
+        blob = DATA_BLOB(0, None)
+    return blob, buffer
+
+
+def _bytes_from_blob(blob):
+    if not blob.cbData or not blob.pbData:
+        return b""
+    return ctypes.string_at(blob.pbData, blob.cbData)
+
+
+def windows_protect_bytes(value):
+    if os.name != "nt":
+        raise OSError("Geschützte Projektdateien werden nur unter Windows unterstützt.")
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    in_blob, _buffer = _blob_from_bytes(value)
+    out_blob = DATA_BLOB()
+    flags = 0x01
+    ok = crypt32.CryptProtectData(
+        ctypes.byref(in_blob),
+        None,
+        None,
+        None,
+        None,
+        flags,
+        ctypes.byref(out_blob),
+    )
+    if not ok:
+        raise ctypes.WinError()
+    try:
+        return _bytes_from_blob(out_blob)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+
+def windows_unprotect_bytes(value):
+    if os.name != "nt":
+        raise OSError("Geschützte Projektdateien werden nur unter Windows unterstützt.")
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    in_blob, _buffer = _blob_from_bytes(value)
+    out_blob = DATA_BLOB()
+    flags = 0x01
+    ok = crypt32.CryptUnprotectData(
+        ctypes.byref(in_blob),
+        None,
+        None,
+        None,
+        None,
+        flags,
+        ctypes.byref(out_blob),
+    )
+    if not ok:
+        raise ctypes.WinError()
+    try:
+        return _bytes_from_blob(out_blob)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+
+def new_data():
+    return {
+        "meta": {"source": ""},
+        "base": base_template(),
+        "replacement_people": [],
+        "insured_people": [],
+        "care_dependent_people": [],
+        "months": months_template(),
+        "customers": {},
+        "current_customer_id": "",
+    }
+
+
+def option_values(current_value, defaults):
+    values = list(defaults)
+    current = (current_value or "").strip()
+    if current and current not in values:
+        values.append(current)
+    return values
+
+
+def normalize_data(data):
+    result = new_data()
+    result["meta"].update(data.get("meta", {}))
+
+    for person in data.get("replacement_people", []):
+        street = person.get("street", "")
+        city = person.get("city", "")
+        street_name, house_number = split_street_house(street)
+        postal_code, city_name = split_postal_city(city)
+        result["replacement_people"].append(
+            {
+                "name": person.get("name", ""),
+                "street": person.get("street", "") if person.get("house_number") else street_name,
+                "house_number": person.get("house_number", house_number),
+                "postal_code": person.get("postal_code", postal_code),
+                "city": person.get("city", "") if person.get("postal_code") else city_name,
+                "signature_name": person.get("signature_name", ""),
+                "signature_data": person.get("signature_data", ""),
+            }
+        )
+
+    for person in data.get("insured_people", []):
+        result["insured_people"].append(
+            {
+                "name": person.get("name", ""),
+                "street": person.get("street", ""),
+                "house_number": person.get("house_number", ""),
+                "postal_code": person.get("postal_code", ""),
+                "city": person.get("city", ""),
+            }
+        )
+
+    insured_by_name = {person.get("name", "").strip(): person for person in result["insured_people"] if person.get("name", "").strip()}
+    for person in data.get("care_dependent_people", []):
+        ref_person = insured_by_name.get(person.get("name", "").strip(), {})
+        result["care_dependent_people"].append(
+            {
+                "name": person.get("name", ""),
+                "insurance_number": person.get("insurance_number", ""),
+                "health_insurance": person.get("health_insurance", ""),
+                "birth_date": person.get("birth_date", ""),
+                "care_level": person.get("care_level", ""),
+                "street": person.get("street", "") or ref_person.get("street", ""),
+                "house_number": person.get("house_number", "") or ref_person.get("house_number", ""),
+                "postal_code": person.get("postal_code", "") or ref_person.get("postal_code", ""),
+                "city": person.get("city", "") or ref_person.get("city", ""),
+                "bank": person.get("bank", ""),
+                "bic": person.get("bic", ""),
+                "iban": person.get("iban", ""),
+            }
+        )
+
+    if not result["care_dependent_people"]:
+        for person in data.get("insured_people", []):
+            if person.get("insurance_number") or person.get("care_level"):
+                result["care_dependent_people"].append(
+                    {
+                        "name": person.get("name", ""),
+                        "insurance_number": person.get("insurance_number", ""),
+                        "health_insurance": person.get("health_insurance", ""),
+                        "birth_date": person.get("birth_date", ""),
+                        "care_level": person.get("care_level", ""),
+                        "street": person.get("street", ""),
+                        "house_number": person.get("house_number", ""),
+                        "postal_code": person.get("postal_code", ""),
+                        "city": person.get("city", ""),
+                        "bank": person.get("bank", ""),
+                        "bic": person.get("bic", ""),
+                        "iban": person.get("iban", ""),
+                    }
+                )
+
+    raw_customers = data.get("customers", {})
+    if raw_customers:
+        for raw_customer_id, raw_customer in raw_customers.items():
+            base = base_template()
+            base.update(raw_customer.get("base", {}))
+            months = months_template()
+            months.update(raw_customer.get("months", {}))
+            cid = customer_key(base.get("insured_person", ""), base.get("insurance_number", "")) or raw_customer_id
+            result["customers"][cid] = {"base": base, "months": months}
+    else:
+        legacy_base = base_template()
+        legacy_base.update(data.get("base", {}))
+        legacy_months = months_template()
+        legacy_months.update(data.get("months", {}))
+        legacy_id = customer_key(legacy_base.get("insured_person", ""), legacy_base.get("insurance_number", ""))
+        result["customers"][legacy_id] = {"base": legacy_base, "months": legacy_months}
+
+    for person in result["care_dependent_people"]:
+        cid = customer_key(person.get("name", ""), person.get("insurance_number", ""))
+        if cid not in result["customers"]:
+            result["customers"][cid] = customer_record_template(person.get("name", ""), person.get("insurance_number", ""))
+        else:
+            result["customers"][cid]["base"]["insured_person"] = person.get("name", "")
+            if person.get("insurance_number", ""):
+                result["customers"][cid]["base"]["insurance_number"] = person.get("insurance_number", "")
+
+    if not result["customers"]:
+        result["customers"]["kunde"] = customer_record_template()
+
+    requested_current = data.get("current_customer_id", "")
+    result["current_customer_id"] = requested_current if requested_current in result["customers"] else next(iter(result["customers"]))
+    current = result["customers"][result["current_customer_id"]]
+    result["base"] = deepcopy(current["base"])
+    result["months"] = deepcopy(current["months"])
+
+    return result
+
+
+def read_xlsm(path):
+    with zipfile.ZipFile(path) as zf:
+        shared = []
+        if "xl/sharedStrings.xml" in zf.namelist():
+            root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            for si in root.findall("m:si", NS):
+                shared.append("".join(t.text or "" for t in si.iterfind(".//m:t", NS)))
+
+        wb = ET.fromstring(zf.read("xl/workbook.xml"))
+        rels = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+        relmap = {r.attrib["Id"]: r.attrib["Target"] for r in rels}
+        sheets = {}
+        for sheet in wb.find("m:sheets", NS):
+            name = sheet.attrib["name"]
+            rid = sheet.attrib["{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"]
+            target = relmap[rid]
+            spath = target if target.startswith("xl/") else f"xl/{target}"
+            root = ET.fromstring(zf.read(spath))
+            cells = {}
+            for c in root.findall(".//m:c", NS):
+                ref = c.attrib.get("r", "")
+                t = c.attrib.get("t")
+                v = c.find("m:v", NS)
+                if t == "s" and v is not None and v.text is not None:
+                    cells[ref] = shared[int(v.text)]
+                elif t == "inlineStr":
+                    cells[ref] = "".join(n.text or "" for n in c.iterfind(".//m:t", NS))
+                elif v is not None and v.text is not None:
+                    cells[ref] = v.text
+            sheets[name] = cells
+    return sheets
+
+
+def import_workbook(path):
+    sheets = read_xlsm(path)
+    data = new_data()
+    data["meta"]["source"] = str(path)
+    base = sheets.get("Basiseingaben", {})
+    lst = sheets.get("Listen", {})
+    data["base"].update(
+        {
+            "year": int(num(base.get("E3", datetime.now().year))),
+            "insured_person": base.get("E6", ""),
+            "insurance_number": base.get("G6", ""),
+            "care_person": base.get("G8", ""),
+            "replacement_person": base.get("E8", "") or base.get("G8", ""),
+            "reason": base.get("G12", ""),
+            "relationship": base.get("E14", ""),
+            "residence": base.get("E15", ""),
+            "home_care_last_6_months": "",
+            "short_term_care_transfer": 0.0,
+            "annual_budget": 3539.0,
+            "annual_days_limit": 56.0,
+            "hourly_limit": 8.0,
+            "hourly_wage": num(base.get("E17", 0)),
+        }
+    )
+    for r in range(15, 25):
+        if lst.get(f"A{r}", ""):
+            street, house_number = split_street_house(lst.get(f"B{r}", ""))
+            postal_code, city = split_postal_city(lst.get(f"C{r}", ""))
+            data["replacement_people"].append(
+                {
+                    "name": lst.get(f"A{r}", ""),
+                    "street": street,
+                    "house_number": house_number,
+                    "postal_code": postal_code,
+                    "city": city,
+                }
+            )
+    for r in range(26, 36):
+        if lst.get(f"A{r}", ""):
+            data["care_dependent_people"].append(
+                {
+                    "name": lst.get(f"A{r}", ""),
+                    "insurance_number": lst.get(f"B{r}", ""),
+                    "health_insurance": "",
+                    "birth_date": "",
+                    "care_level": lst.get(f"C{r}", ""),
+                    "street": "",
+                    "house_number": "",
+                    "postal_code": "",
+                    "city": "",
+                    "bank": "",
+                    "bic": "",
+                    "iban": "",
+                }
+            )
+    for sheet_name, month_name in MONTHS.items():
+        cells = sheets.get(sheet_name, {})
+        for r in range(13, 45):
+            if not cells.get(f"D{r}"):
+                continue
+            row = {
+                "date": excel_date(cells[f"D{r}"]),
+                "budget_hours": num(cells.get(f"E{r}", 0)),
+                "budget_cost": num(cells.get(f"F{r}", 0)),
+                "extra_hours": num(cells.get(f"G{r}", 0)),
+                "extra_cost": num(cells.get(f"H{r}", 0)),
+                "absence_hours": num(cells.get(f"I{r}", 0)),
+            }
+            if any(row[k] for k in row if k != "date"):
+                data["months"][month_name].append(row)
+    return data
+
+
+class Dialog(tk.Toplevel):
+    def __init__(self, parent, title, fields, initial=None):
+        super().__init__(parent)
+        self.title(title)
+        self.result = None
+        self.vars = {}
+        initial = initial or {}
+        frame = ttk.Frame(self, padding=12)
+        frame.pack(fill="both", expand=True)
+        for i, (key, label) in enumerate(fields):
+            ttk.Label(frame, text=label).grid(row=i, column=0, sticky="w", padx=(0, 8), pady=4)
+            self.vars[key] = tk.StringVar(value=initial.get(key, ""))
+            ttk.Entry(frame, textvariable=self.vars[key], width=40).grid(row=i, column=1, sticky="ew", pady=4)
+        bar = ttk.Frame(frame)
+        bar.grid(row=len(fields), column=0, columnspan=2, sticky="e", pady=(10, 0))
+        ttk.Button(bar, text="Speichern", command=self.save).pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
+        frame.columnconfigure(1, weight=1)
+        self.transient(parent)
+        self.grab_set()
+
+    def save(self):
+        self.result = {k: v.get().strip() for k, v in self.vars.items()}
+        self.destroy()
+
+
+class EntryDialog(Dialog):
+    def __init__(self, parent, hourly_wage, initial=None):
+        fields = [
+            ("date", "Datum (TT.MM.JJJJ)"),
+            ("budget_hours", "Jahresbudget Stunden"),
+            ("extra_hours", "Zusatzbudget Stunden"),
+            ("absence_hours", "Abwesenheit Stunden"),
+            ("budget_cost", "Jahresbudget Kosten"),
+            ("extra_cost", "Zusatzbudget Kosten"),
+        ]
+        super().__init__(parent, "Monatseintrag", fields, initial or {})
+        self.hourly_wage = hourly_wage
+        for key in ("budget_hours", "extra_hours"):
+            for child in self.winfo_children():
+                pass
+
+    def save(self):
+        try:
+            datetime.strptime(self.vars["date"].get().strip(), "%d.%m.%Y")
+        except ValueError:
+            messagebox.showerror("Ungültiges Datum", "Bitte das Datum im Format TT.MM.JJJJ eingeben.", parent=self)
+            return
+        budget_hours = num(self.vars["budget_hours"].get())
+        extra_hours = num(self.vars["extra_hours"].get())
+        budget_cost = num(self.vars["budget_cost"].get()) or (budget_hours * self.hourly_wage)
+        extra_cost = num(self.vars["extra_cost"].get()) or (extra_hours * self.hourly_wage)
+        self.result = {
+            "date": self.vars["date"].get().strip(),
+            "budget_hours": budget_hours,
+            "budget_cost": budget_cost,
+            "extra_hours": extra_hours,
+            "extra_cost": extra_cost,
+            "absence_hours": num(self.vars["absence_hours"].get()),
+        }
+        self.destroy()
+
+
+class SettingsDialog(Dialog):
+    def __init__(self, parent, initial=None):
+        super().__init__(
+            parent,
+            "Einstellungen",
+            [
+                ("hourly_wage", "Stundenlohn in EUR"),
+                ("annual_budget", "Jahresbudget Verhinderungspflege in EUR"),
+                ("annual_days_limit", "Maximale Tage pro Kalenderjahr"),
+                ("hourly_limit", "Stunden-Grenze pro Tag"),
+            ],
+            initial or {},
+        )
+
+    def save(self):
+        self.result = {
+            "hourly_wage": num(self.vars["hourly_wage"].get()),
+            "annual_budget": num(self.vars["annual_budget"].get()),
+            "annual_days_limit": num(self.vars["annual_days_limit"].get()),
+            "hourly_limit": num(self.vars["hourly_limit"].get()),
+        }
+        self.destroy()
+
+
+class CareDependentDialog(tk.Toplevel):
+    def __init__(self, parent, initial=None):
+        super().__init__(parent)
+        self.title("Pflegebedürftige Person")
+        self.result = None
+        self.resizable(False, False)
+        initial = initial or {}
+        self.vars = {}
+
+        frame = ttk.Frame(self, padding=12)
+        frame.pack(fill="both", expand=True)
+        for row, (key, label) in enumerate(CARE_DEPENDENT_FIELDS):
+            ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=4)
+            self.vars[key] = tk.StringVar(value=initial.get(key, ""))
+            if key == "health_insurance":
+                widget = ttk.Combobox(
+                    frame,
+                    textvariable=self.vars[key],
+                    values=option_values(initial.get(key, ""), SUPPORTED_HEALTH_INSURANCES),
+                    state="readonly",
+                    width=38,
+                )
+            else:
+                widget = ttk.Entry(frame, textvariable=self.vars[key], width=40)
+            widget.grid(row=row, column=1, sticky="ew", pady=4)
+
+        bar = ttk.Frame(frame)
+        bar.grid(row=len(CARE_DEPENDENT_FIELDS), column=0, columnspan=2, sticky="e", pady=(10, 0))
+        ttk.Button(bar, text="Speichern", command=self.save).pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
+        frame.columnconfigure(1, weight=1)
+        self.transient(parent)
+        self.grab_set()
+
+    def save(self):
+        birth_date = self.vars["birth_date"].get().strip()
+        if birth_date:
+            try:
+                datetime.strptime(birth_date, "%d.%m.%Y")
+            except ValueError:
+                messagebox.showerror("Pflegebedürftige Person", "Bitte das Geburtsdatum im Format TT.MM.JJJJ eingeben.", parent=self)
+                return
+        self.result = {key: var.get().strip() for key, var in self.vars.items()}
+        self.destroy()
+
+
+class ApplicationFormDialog(tk.Toplevel):
+    def __init__(self, parent, insurer_label, specs, initial=None):
+        super().__init__(parent)
+        self.title(f"Antrag ausfüllen - {insurer_label}")
+        self.result = None
+        self.resizable(False, False)
+        self.specs = specs
+        self.vars = {}
+
+        frame = ttk.Frame(self, padding=12)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(
+            frame,
+            text=f"Die bekannten Daten für {insurer_label} sind bereits eingetragen. Bitte den Rest ergänzen und die PDF erstellen.",
+            wraplength=620,
+            justify="left",
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+
+        initial = initial or {}
+        for row, spec in enumerate(specs, start=1):
+            key = spec["key"]
+            ttk.Label(frame, text=spec["label"]).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=4)
+            self.vars[key] = tk.StringVar(value=initial.get(key, spec.get("default", "")))
+            if spec.get("type") == "combo":
+                widget = ttk.Combobox(frame, textvariable=self.vars[key], values=spec.get("options", []), state="readonly", width=50)
+            else:
+                widget = ttk.Entry(frame, textvariable=self.vars[key], width=52)
+                if spec.get("readonly"):
+                    widget.configure(state="readonly")
+            widget.grid(row=row, column=1, sticky="ew", pady=4)
+
+        bar = ttk.Frame(frame)
+        bar.grid(row=len(specs) + 1, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(bar, text="PDF erstellen", command=self.save).pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
+        frame.columnconfigure(1, weight=1)
+        self.transient(parent)
+        self.grab_set()
+
+    def save(self):
+        result = {}
+        missing = []
+        for spec in self.specs:
+            key = spec["key"]
+            value = self.vars[key].get().strip()
+            if spec.get("required") and not value:
+                missing.append(spec["label"])
+            if value and spec.get("date"):
+                try:
+                    datetime.strptime(value, "%d.%m.%Y")
+                except ValueError:
+                    messagebox.showerror("Antrag", f"Bitte {spec['label']} im Format TT.MM.JJJJ eingeben.", parent=self)
+                    return
+            result[key] = value
+        if missing:
+            messagebox.showwarning("Antrag", "Bitte fülle noch diese Felder aus:\n- " + "\n- ".join(missing), parent=self)
+            return
+        self.result = result
+        self.destroy()
+
+
+class SecuritySettingsDialog(tk.Toplevel):
+    def __init__(self, parent, initial=None):
+        super().__init__(parent)
+        self.title("Zugangsschutz")
+        self.resizable(False, False)
+        self.result = None
+        initial = initial or {}
+
+        frame = ttk.Frame(self, padding=12)
+        frame.pack(fill="both", expand=True)
+
+        self.enabled_var = tk.BooleanVar(value=bool(initial.get("startup_protection", False)))
+        self.timeout_var = tk.StringVar(value=str(int(num(initial.get("idle_timeout_minutes", 15)) or 15)))
+        self.pin_var = tk.StringVar()
+        self.pin_repeat_var = tk.StringVar()
+
+        ttk.Checkbutton(frame, text="PIN-Schutz beim Start aktivieren", variable=self.enabled_var).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        ttk.Label(frame, text="Neue PIN").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=4)
+        ttk.Entry(frame, textvariable=self.pin_var, width=24, show="*").grid(row=1, column=1, sticky="ew", pady=4)
+        ttk.Label(frame, text="PIN wiederholen").grid(row=2, column=0, sticky="w", padx=(0, 8), pady=4)
+        ttk.Entry(frame, textvariable=self.pin_repeat_var, width=24, show="*").grid(row=2, column=1, sticky="ew", pady=4)
+        ttk.Label(frame, text="Automatische Sperre nach Minuten").grid(row=3, column=0, sticky="w", padx=(0, 8), pady=4)
+        ttk.Entry(frame, textvariable=self.timeout_var, width=12).grid(row=3, column=1, sticky="w", pady=4)
+        ttk.Label(
+            frame,
+            text="Leer gelassene PIN-Felder behalten die bisherige PIN bei. Zum Abschalten den Haken entfernen.",
+            wraplength=360,
+            justify="left",
+        ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+        bar = ttk.Frame(frame)
+        bar.grid(row=5, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(bar, text="Speichern", command=self.save).pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
+        frame.columnconfigure(1, weight=1)
+        self.transient(parent)
+        self.grab_set()
+
+    def save(self):
+        pin = self.pin_var.get().strip()
+        pin_repeat = self.pin_repeat_var.get().strip()
+        timeout_minutes = int(num(self.timeout_var.get()) or 0)
+        if timeout_minutes < 1:
+            messagebox.showerror("Zugangsschutz", "Bitte mindestens 1 Minute für die automatische Sperre angeben.", parent=self)
+            return
+        if pin or pin_repeat:
+            if len(pin) < 4:
+                messagebox.showerror("Zugangsschutz", "Die PIN muss mindestens 4 Zeichen lang sein.", parent=self)
+                return
+            if pin != pin_repeat:
+                messagebox.showerror("Zugangsschutz", "Die beiden PIN-Eingaben stimmen nicht überein.", parent=self)
+                return
+        self.result = {
+            "startup_protection": self.enabled_var.get(),
+            "idle_timeout_minutes": timeout_minutes,
+            "new_pin": pin,
+        }
+        self.destroy()
+
+
+class LockDialog(tk.Toplevel):
+    def __init__(self, parent, title, message, allow_cancel=False):
+        super().__init__(parent)
+        self.title(title)
+        self.resizable(False, False)
+        self.result = None
+        self.allow_cancel = allow_cancel
+        self.pin_var = tk.StringVar()
+
+        frame = ttk.Frame(self, padding=12)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text=message, wraplength=360, justify="left").grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(frame, text="PIN").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=(10, 4))
+        entry = ttk.Entry(frame, textvariable=self.pin_var, width=24, show="*")
+        entry.grid(row=1, column=1, sticky="ew", pady=(10, 4))
+        entry.focus_set()
+
+        bar = ttk.Frame(frame)
+        bar.grid(row=2, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(bar, text="Entsperren", command=self.confirm).pack(side="left", padx=(0, 8))
+        if allow_cancel:
+            ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
+        frame.columnconfigure(1, weight=1)
+        self.bind("<Return>", lambda _event: self.confirm())
+        self.protocol("WM_DELETE_WINDOW", self.destroy if allow_cancel else self.block_close)
+        self.transient(parent)
+        self.grab_set()
+
+    def block_close(self):
+        pass
+
+    def confirm(self):
+        self.result = self.pin_var.get()
+        self.destroy()
+
+
+class RetentionDialog(Dialog):
+    def __init__(self, parent, initial=None):
+        super().__init__(
+            parent,
+            "Löschfrist pro Kunde",
+            [
+                ("retention_until", "Löschdatum (TT.MM.JJJJ)"),
+                ("retention_note", "Hinweis / Zweck"),
+            ],
+            initial or {},
+        )
+
+    def save(self):
+        retention_until = self.vars["retention_until"].get().strip()
+        if retention_until:
+            try:
+                datetime.strptime(retention_until, "%d.%m.%Y")
+            except ValueError:
+                messagebox.showerror("Löschfrist", "Bitte das Löschdatum im Format TT.MM.JJJJ eingeben.", parent=self)
+                return
+        self.result = {
+            "retention_until": retention_until,
+            "retention_note": self.vars["retention_note"].get().strip(),
+        }
+        self.destroy()
+
+
+class DatePickerDialog(tk.Toplevel):
+    def __init__(self, parent, initial_date=None):
+        super().__init__(parent)
+        self.title("Datum wählen")
+        self.resizable(False, False)
+        self.result = None
+
+        if initial_date:
+            try:
+                current = datetime.strptime(initial_date, "%d.%m.%Y")
+            except ValueError:
+                current = datetime.now()
+        else:
+            current = datetime.now()
+
+        self.year = current.year
+        self.month = current.month
+
+        frame = ttk.Frame(self, padding=12)
+        frame.pack(fill="both", expand=True)
+
+        header = ttk.Frame(frame)
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        ttk.Button(header, text="<", width=3, command=self.prev_month).pack(side="left")
+        self.title_var = tk.StringVar()
+        ttk.Label(header, textvariable=self.title_var, width=18, anchor="center").pack(side="left", padx=8)
+        ttk.Button(header, text=">", width=3, command=self.next_month).pack(side="left")
+
+        self.calendar_frame = ttk.Frame(frame)
+        self.calendar_frame.grid(row=1, column=0)
+        self.render_calendar()
+
+        self.transient(parent)
+        self.grab_set()
+
+    def render_calendar(self):
+        for child in self.calendar_frame.winfo_children():
+            child.destroy()
+
+        month_names = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+        self.title_var.set(f"{month_names[self.month - 1]} {self.year}")
+
+        for col, name in enumerate(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]):
+            ttk.Label(self.calendar_frame, text=name, width=4, anchor="center").grid(row=0, column=col, pady=(0, 4))
+
+        for row_index, week in enumerate(calendar.monthcalendar(self.year, self.month), start=1):
+            for col_index, day in enumerate(week):
+                if day == 0:
+                    ttk.Label(self.calendar_frame, text="", width=4).grid(row=row_index, column=col_index, padx=1, pady=1)
+                else:
+                    ttk.Button(self.calendar_frame, text=str(day), width=4, command=lambda d=day: self.select_day(d)).grid(row=row_index, column=col_index, padx=1, pady=1)
+
+    def prev_month(self):
+        if self.month == 1:
+            self.month = 12
+            self.year -= 1
+        else:
+            self.month -= 1
+        self.render_calendar()
+
+    def next_month(self):
+        if self.month == 12:
+            self.month = 1
+            self.year += 1
+        else:
+            self.month += 1
+        self.render_calendar()
+
+    def select_day(self, day):
+        self.result = f"{day:02d}.{self.month:02d}.{self.year}"
+        self.destroy()
+
+
+class CompactEntryDialog(tk.Toplevel):
+    def __init__(self, parent, hourly_wage, initial=None):
+        super().__init__(parent)
+        self.title("Monatseintrag")
+        self.resizable(False, False)
+        self.result = None
+        self.hourly_wage = hourly_wage
+        initial = initial or {}
+
+        inferred_hours = num(initial.get("absence_hours", 0)) or num(initial.get("budget_hours", 0)) or num(initial.get("extra_hours", 0))
+        self.date_var = tk.StringVar(value=initial.get("date", ""))
+        self.hours_var = tk.StringVar(value=f"{inferred_hours:.2f}".rstrip("0").rstrip("."))
+
+        frame = ttk.Frame(self, padding=12)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(frame, text="Datum").grid(row=0, column=0, sticky="w", padx=(0, 8), pady=4)
+        date_row = ttk.Frame(frame)
+        date_row.grid(row=0, column=1, sticky="ew", pady=4)
+        ttk.Entry(date_row, textvariable=self.date_var, width=18).pack(side="left")
+        ttk.Button(date_row, text="Kalender", command=self.pick_date).pack(side="left", padx=(8, 0))
+
+        ttk.Label(frame, text="Abwesenheit Stunden").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=4)
+        ttk.Entry(frame, textvariable=self.hours_var, width=18).grid(row=1, column=1, sticky="w", pady=4)
+
+        ttk.Label(frame, text="Kosten werden automatisch berechnet.").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+        bar = ttk.Frame(frame)
+        bar.grid(row=3, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(bar, text="Speichern", command=self.save).pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
+
+        frame.columnconfigure(1, weight=1)
+        self.transient(parent)
+        self.grab_set()
+
+    def pick_date(self):
+        dialog = DatePickerDialog(self, self.date_var.get().strip())
+        self.wait_window(dialog)
+        if dialog.result:
+            self.date_var.set(dialog.result)
+
+    def save(self):
+        try:
+            datetime.strptime(self.date_var.get().strip(), "%d.%m.%Y")
+        except ValueError:
+            messagebox.showerror("Ungültiges Datum", "Bitte ein gültiges Datum wählen.", parent=self)
+            return
+        hours = num(self.hours_var.get())
+        cost = hours * self.hourly_wage
+        self.result = {
+            "date": self.date_var.get().strip(),
+            "budget_hours": hours,
+            "budget_cost": cost,
+            "extra_hours": 0.0,
+            "extra_cost": 0.0,
+            "absence_hours": hours,
+        }
+        self.destroy()
+
+
+class StartupDialog(tk.Toplevel):
+    def __init__(self, parent, discovered_customers):
+        super().__init__(parent)
+        self.title("Programmstart")
+        self.resizable(False, False)
+        self.result = None
+        self.discovered_customers = discovered_customers
+
+        frame = ttk.Frame(self, padding=14)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(frame, text="Kunden aus dem Ordner laden", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        if discovered_customers:
+            ttk.Label(
+                frame,
+                text="Im Programmordner wurden vorhandene Kunden gefunden. Bitte wähle die gewünschte Einzelabrechnung aus.",
+                wraplength=520,
+                justify="left",
+            ).pack(anchor="w", pady=(6, 10))
+            self.tree = ttk.Treeview(frame, columns=("file", "name", "insurance_number", "year"), show="headings", height=min(10, max(4, len(discovered_customers))))
+            for col, text, width in [
+                ("file", "Datei", 140),
+                ("name", "Pflegebedürftige Person", 210),
+                ("insurance_number", "Versichertennummer", 150),
+                ("year", "Jahr", 70),
+            ]:
+                self.tree.heading(col, text=text)
+                self.tree.column(col, width=width, anchor="w" if col != "year" else "center")
+            self.tree.pack(fill="both", expand=True)
+            for idx, customer in enumerate(discovered_customers):
+                item_id = f"customer_{idx}"
+                self.tree.insert("", "end", iid=item_id, values=(customer["file_name"], customer["name"], customer["insurance_number"], customer["year"]))
+            first_id = "customer_0"
+            self.tree.selection_set(first_id)
+            self.tree.focus(first_id)
+            self.tree.bind("<Double-1>", lambda _event: self.choose_detected_customer())
+        else:
+            ttk.Label(
+                frame,
+                text="Im Programmordner wurden keine passenden Kundendateien gefunden. Du kannst trotzdem manuell eine Datei laden oder leer starten.",
+                wraplength=520,
+                justify="left",
+            ).pack(anchor="w", pady=(6, 12))
+
+        button_col = ttk.Frame(frame)
+        button_col.pack(fill="x", pady=(12, 0))
+        if discovered_customers:
+            ttk.Button(button_col, text="Ausgewählten Kunden öffnen", command=self.choose_detected_customer).pack(fill="x", pady=(0, 6))
+        ttk.Button(button_col, text="Geschützte Projektdatei öffnen", command=lambda: self.choose("project")).pack(fill="x", pady=(0, 6))
+        ttk.Button(button_col, text="Excel importieren", command=lambda: self.choose("excel")).pack(fill="x", pady=(0, 6))
+        ttk.Button(button_col, text="Leere Datei starten", command=lambda: self.choose("empty")).pack(fill="x")
+
+        self.protocol("WM_DELETE_WINDOW", lambda: self.choose("empty"))
+        self.transient(parent)
+        self.grab_set()
+
+    def choose(self, value):
+        self.result = value
+        self.destroy()
+
+    def choose_detected_customer(self):
+        selection = self.tree.selection() if hasattr(self, "tree") else ()
+        if not selection:
+            return
+        index = int(selection[0].split("_")[-1])
+        customer = self.discovered_customers[index]
+        self.result = {
+            "action": "detected_customer",
+            "file_path": customer["file_path"],
+            "customer_id": customer["customer_id"],
+        }
+        self.destroy()
+
+
+class CustomerSelectionDialog(tk.Toplevel):
+    def __init__(self, parent, customers):
+        super().__init__(parent)
+        self.title("Kunde wählen")
+        self.resizable(False, False)
+        self.result = None
+        self.customers = customers
+
+        frame = ttk.Frame(self, padding=14)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(frame, text="Vorhandene Kunden wählen", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(
+            frame,
+            text="Bitte wähle die Pflegebedürftige Person aus, deren Einzelabrechnung geöffnet werden soll.",
+            wraplength=440,
+            justify="left",
+        ).pack(anchor="w", pady=(6, 10))
+
+        self.tree = ttk.Treeview(frame, columns=("name", "insurance_number", "year"), show="headings", height=min(10, max(3, len(customers))))
+        for col, text, width in [
+            ("name", "Pflegebedürftige Person", 220),
+            ("insurance_number", "Versichertennummer", 160),
+            ("year", "Jahr", 70),
+        ]:
+            self.tree.heading(col, text=text)
+            self.tree.column(col, width=width, anchor="w" if col != "year" else "center")
+        self.tree.pack(fill="both", expand=True)
+
+        for customer in customers:
+            self.tree.insert(
+                "",
+                "end",
+                iid=customer["id"],
+                values=(customer["name"], customer["insurance_number"], customer["year"]),
+            )
+
+        if customers:
+            first_id = customers[0]["id"]
+            self.tree.selection_set(first_id)
+            self.tree.focus(first_id)
+
+        self.tree.bind("<Double-1>", lambda _event: self.confirm())
+
+        bar = ttk.Frame(frame)
+        bar.pack(fill="x", pady=(10, 0))
+        ttk.Button(bar, text="Öffnen", command=self.confirm).pack(side="right")
+        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="right", padx=(0, 8))
+
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+        self.transient(parent)
+        self.grab_set()
+
+    def confirm(self):
+        selection = self.tree.selection()
+        if not selection:
+            return
+        self.result = selection[0]
+        self.destroy()
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title(f"Verhinderungspflege Desktop v{APP_VERSION} | {APP_PUBLISHER}")
+        self.geometry("1180x760")
+        self.icon_image = None
+        self.data = new_data()
+        self.current_file = ""
+        self.startup_dialog_shown = False
+        self.locked = False
+        self.last_activity_at = datetime.now()
+        self.month_var = tk.StringVar(value="Januar")
+        self.status_var = tk.StringVar(value="Bereit")
+        self.application_approved_var = tk.BooleanVar(value=False)
+        self.base_vars = {k: tk.StringVar() for k in self.data["base"]}
+        self.security_settings = self.load_security_settings()
+        self.build()
+        self.set_app_icon()
+        self.load(self.data)
+        self.bind_activity_tracking()
+        self.after(1000, self.check_idle_lock)
+        self.after(150, self.open_startup_dialog_once)
+
+    def build(self):
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
+        self.build_ribbon()
+
+        info_bar = ttk.Frame(self, padding=(10, 6, 10, 8))
+        info_bar.grid(row=0, column=0, sticky="ew")
+        info_bar.columnconfigure(0, weight=1)
+        self.customer_status_var = tk.StringVar(value="Keine Einzelabrechnung aktiv")
+        ttk.Label(info_bar, textvariable=self.customer_status_var).grid(row=0, column=0, sticky="w")
+        ttk.Label(info_bar, textvariable=self.status_var).grid(row=0, column=1, sticky="e")
+
+        self.main_tabs = ttk.Notebook(self)
+        self.main_tabs.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        self.tab_base = ttk.Frame(self.main_tabs, padding=12)
+        self.tab_people = ttk.Frame(self.main_tabs, padding=12)
+        self.tab_months = ttk.Frame(self.main_tabs, padding=12)
+        self.tab_summary = ttk.Frame(self.main_tabs, padding=12)
+        self.tab_kpi = ttk.Frame(self.main_tabs, padding=12)
+        self.main_tabs.add(self.tab_base, text="Stammdaten")
+        self.main_tabs.add(self.tab_people, text="Personen")
+        self.main_tabs.add(self.tab_months, text="Monate")
+        self.main_tabs.add(self.tab_summary, text="Jahresübersicht")
+        self.main_tabs.add(self.tab_kpi, text="KPI-Dashboard")
+        self.build_base_tab()
+        self.build_people_tab()
+        self.build_month_tab()
+        self.build_summary_tab()
+        self.build_kpi_tab()
+
+    def build_ribbon(self):
+        menubar = tk.Menu(self)
+        groups = [
+            (
+                "Datei",
+                [
+                    ("Neu", self.new_file),
+                    ("Geschützte Projektdatei öffnen", self.open_json),
+                    ("Excel importieren", self.import_excel),
+                    ("Geschützte Projektdatei speichern", self.save_json),
+                ],
+            ),
+            (
+                "Kunde",
+                [
+                    ("Kunde wählen", self.open_project_customer_selection_dialog),
+                    ("Stammdaten", lambda: self.show_main_tab(self.tab_base)),
+                    ("Personen", lambda: self.show_main_tab(self.tab_people)),
+                ],
+            ),
+            (
+                "Erfassung",
+                [
+                    ("Monate", lambda: self.show_main_tab(self.tab_months)),
+                    ("Eintrag hinzufügen", self.add_month_row),
+                    ("Eintrag bearbeiten", self.edit_month_row),
+                    ("Eintrag löschen", self.del_month_row),
+                ],
+            ),
+            (
+                "Ausgabe",
+                [
+                    ("Monatsabrechnung PDF", self.print_month),
+                    ("Antrag ausfüllen", self.open_application_form),
+                    ("Quartalsübersicht PDF", self.print_quarter_summary),
+                    ("Jahresansicht PDF", self.print_year),
+                    ("CSV exportieren", self.export_csv),
+                ],
+            ),
+            (
+                "Datenschutz",
+                [
+                    ("DSGVO-Hinweise", self.show_privacy_help),
+                    ("Zugangsschutz konfigurieren", self.configure_security),
+                    ("App jetzt sperren", self.lock_now),
+                    ("Geschützte Projektdatei speichern", self.save_secure_project),
+                    ("Löschfrist pro Kunde", self.open_retention_dialog),
+                    ("Löschreife Kunden prüfen", self.show_due_deletion_report),
+                    ("Datenordner öffnen", self.open_data_folder),
+                    ("Aktuellen Kunden exportieren", self.export_current_customer),
+                    ("Aktuellen Kunden löschen", self.delete_current_customer),
+                ],
+            ),
+            (
+                "Stammdaten",
+                [
+                    ("Jahresübersicht", lambda: self.show_main_tab(self.tab_summary)),
+                    ("KPI-Dashboard", lambda: self.show_main_tab(self.tab_kpi)),
+                    ("Einstellungen", self.open_settings),
+                ],
+            ),
+            (
+                "Hilfe",
+                [
+                    ("Dokumentation", self.open_documentation),
+                    ("Druckhinweise", self.show_print_help),
+                    ("Versionsinfo", self.show_version_info),
+                ],
+            ),
+        ]
+        for title, buttons in groups:
+            submenu = tk.Menu(menubar, tearoff=False)
+            for text, cmd in buttons:
+                submenu.add_command(label=text, command=cmd)
+            menubar.add_cascade(label=title, menu=submenu)
+        self.config(menu=menubar)
+        self.menubar = menubar
+
+    def show_main_tab(self, tab):
+        if hasattr(self, "main_tabs"):
+            self.main_tabs.select(tab)
+
+    def open_documentation(self):
+        readme_path = Path(__file__).resolve().parent / "README.md"
+        if readme_path.exists():
+            try:
+                os.startfile(str(readme_path))
+                self.status_var.set(f"Dokumentation geöffnet: {readme_path.name}")
+                return
+            except OSError as exc:
+                messagebox.showerror("Dokumentation", f"Die Dokumentation konnte nicht geöffnet werden:\n{exc}", parent=self)
+                return
+        messagebox.showinfo("Dokumentation", "Es wurde keine README.md gefunden.", parent=self)
+
+    def show_print_help(self):
+        messagebox.showinfo(
+            "Druckhinweise",
+            (
+                "Verfügbare Ausgaben:\n"
+                "- Monatsabrechnung als PDF\n"
+                "- Quartalsübersicht als PDF\n"
+                "- Jahresansicht als PDF\n\n"
+                "Hinweise:\n"
+                "- Die Abrechnungen sind für DIN A4 Hochformat ausgelegt.\n"
+                "- Die Monatsabrechnung nutzt 20 mm Seitenrand.\n"
+                "- Unterschriften der Ersatzpflegekraft werden automatisch mitgedruckt, wenn sie hinterlegt sind."
+            ),
+            parent=self,
+        )
+
+    def show_privacy_help(self):
+        messagebox.showinfo(
+            "DSGVO-Hinweise",
+            (
+                "Diese App verarbeitet Gesundheitsdaten und Bankdaten lokal auf diesem Windows-PC.\n\n"
+                f"DSGVO-Paket in v{APP_VERSION}:\n"
+                "- geschützte Projektdateien im Format .vhp (Windows-Benutzerkonto-gebunden)\n"
+                "- separater lokaler Datenordner unter LOCALAPPDATA\n"
+                "- PDF-Ausgabe nicht mehr im Temp-Ordner\n"
+                "- Export und Löschung pro Kunde\n"
+                "- optionaler PIN-Schutz und automatische App-Sperre\n"
+                "- Löschfrist pro Kunde mit Prüfhinweis\n"
+                "- Projektbetrieb nur noch mit geschützten .vhp-Dateien\n\n"
+                "Wichtig:\n"
+                "- Für vollständige DSGVO-Konformität sind zusätzlich organisatorische Maßnahmen nötig,\n"
+                "  z. B. Rechtsgrundlage, Informationspflichten, Löschkonzept und Zugriffsregelungen.\n"
+                f"- Empfohlener Datenordner: {self.secure_projects_directory()}"
+            ),
+            parent=self,
+        )
+
+    def show_version_info(self):
+        messagebox.showinfo(
+            "Versionsinfo",
+            (
+                f"Verhinderungspflege Desktop\n"
+                f"Version: {APP_VERSION}\n"
+                f"Herausgeber: {APP_PUBLISHER}\n\n"
+                "Versionsschema: MAJOR.MINOR.PATCH\n\n"
+                "Module:\n"
+                "- Kundenverwaltung pro Pflegebedürftiger Person\n"
+                "- Monats-, Quartals- und Jahresauswertungen\n"
+                "- PDF-Ausgabe und Windows-Installation\n"
+                "- DSGVO-Basispaket mit geschützten Projektdateien\n"
+                "- PIN-Schutz, automatische Sperre und Löschfristen"
+            ),
+            parent=self,
+        )
+
+    def open_data_folder(self):
+        target = self.secure_projects_directory()
+        try:
+            os.startfile(str(target))
+            self.status_var.set("Datenordner geöffnet")
+        except OSError as exc:
+            messagebox.showerror("Datenordner", f"Der Datenordner konnte nicht geöffnet werden:\n{exc}", parent=self)
+
+    def configure_security(self):
+        dialog = SecuritySettingsDialog(self, self.security_settings)
+        self.wait_window(dialog)
+        if not dialog.result:
+            return
+        self.security_settings["startup_protection"] = bool(dialog.result["startup_protection"])
+        self.security_settings["idle_timeout_minutes"] = int(dialog.result["idle_timeout_minutes"])
+        new_pin = dialog.result.get("new_pin", "")
+        if new_pin:
+            salt, digest = self.hash_pin(new_pin)
+            self.security_settings["pin_salt"] = salt
+            self.security_settings["pin_hash"] = digest
+        elif not self.security_settings["startup_protection"]:
+            self.security_settings["pin_salt"] = ""
+            self.security_settings["pin_hash"] = ""
+        if self.security_settings["startup_protection"] and not self.security_settings.get("pin_hash"):
+            messagebox.showerror("Zugangsschutz", "Zum Aktivieren des Startschutzes muss zuerst eine PIN vergeben werden.", parent=self)
+            self.security_settings["startup_protection"] = False
+            return
+        self.save_security_settings()
+        self.status_var.set("Zugangsschutz aktualisiert")
+
+    def lock_now(self):
+        if not self.security_enabled():
+            messagebox.showinfo("App sperren", "Es ist noch kein Zugangsschutz aktiv. Bitte zuerst eine PIN konfigurieren.", parent=self)
+            return
+        self.lock_application("Die App wurde manuell gesperrt.")
+
+    def set_app_icon(self):
+        ico_path = resource_path("assets/app_icon.ico")
+        png_path = resource_path("assets/app_icon.png")
+        try:
+            if ico_path.exists():
+                self.iconbitmap(default=str(ico_path))
+        except Exception:
+            pass
+        try:
+            if png_path.exists():
+                self.icon_image = tk.PhotoImage(file=str(png_path))
+                self.iconphoto(True, self.icon_image)
+        except Exception:
+            pass
+
+    def build_base_tab(self):
+        labels = {
+            "year": "Abrechnungsjahr",
+            "insured_person": "Pflegebedürftige Person",
+            "insurance_number": "Versichertennummer",
+            "replacement_person": "Ersatzpflegeperson",
+            "reason": "Grund der Abwesenheit",
+            "relationship": "Beziehung zum Versicherten",
+            "residence": "Wohnort",
+            "hourly_wage": "Stundenlohn in EUR",
+        }
+        for i, key in enumerate(labels):
+            ttk.Label(self.tab_base, text=labels[key]).grid(row=i, column=0, sticky="w", pady=6, padx=(0, 10))
+            ttk.Entry(self.tab_base, textvariable=self.base_vars[key], width=50).grid(row=i, column=1, sticky="ew", pady=6)
+        ttk.Button(self.tab_base, text="Änderungen übernehmen", command=self.apply_base).grid(
+            row=len(labels), column=1, sticky="e", pady=(12, 0)
+        )
+        self.tab_base.columnconfigure(1, weight=1)
+
+    def build_people_tab(self):
+        self.tab_people.columnconfigure(0, weight=1)
+        self.tab_people.rowconfigure(0, weight=1)
+
+        people_tabs = ttk.Notebook(self.tab_people)
+        people_tabs.grid(row=0, column=0, sticky="nsew")
+
+        rep_tab = ttk.Frame(people_tabs, padding=8)
+        ins_tab = ttk.Frame(people_tabs, padding=8)
+        dep_tab = ttk.Frame(people_tabs, padding=8)
+        people_tabs.add(rep_tab, text="Ersatzpflegeperson")
+        people_tabs.add(ins_tab, text="Pflegeperson")
+        people_tabs.add(dep_tab, text="Pflegebedürftige Person")
+
+        for tab in (rep_tab, ins_tab, dep_tab):
+            tab.columnconfigure(0, weight=1)
+            tab.rowconfigure(0, weight=1)
+
+        self.rep_tree = ttk.Treeview(rep_tab, columns=("name", "street", "house_number", "postal_code", "city", "signature"), show="headings")
+        for col, text, width in [("name", "Name", 160), ("street", "Strasse", 170), ("house_number", "Hausnummer", 100), ("postal_code", "PLZ", 90), ("city", "Ort", 150), ("signature", "Unterschrift", 110)]:
+            self.rep_tree.heading(col, text=text)
+            self.rep_tree.column(col, width=width, anchor="w")
+        self.rep_tree.grid(row=0, column=0, sticky="nsew")
+        self.rep_tree.bind("<<TreeviewSelect>>", lambda _event: self.update_rep_signature_status())
+
+        rep_buttons = ttk.Frame(rep_tab)
+        rep_buttons.grid(row=1, column=0, sticky="ew", pady=(8, 0))
+        ttk.Button(rep_buttons, text="Hinzufügen", command=self.add_rep).pack(side="left")
+        ttk.Button(rep_buttons, text="Bearbeiten", command=self.edit_rep).pack(side="left", padx=(8, 0))
+        ttk.Button(rep_buttons, text="Löschen", command=self.del_rep).pack(side="left", padx=(8, 0))
+        ttk.Button(rep_buttons, text="Unterschrift hinterlegen", command=self.set_rep_signature).pack(side="left", padx=(8, 0))
+        ttk.Button(rep_buttons, text="Unterschrift löschen", command=self.clear_rep_signature).pack(side="left", padx=(8, 0))
+        self.rep_signature_var = tk.StringVar(value="Keine Ersatzpflegekraft ausgewählt")
+        ttk.Label(rep_tab, textvariable=self.rep_signature_var).grid(row=2, column=0, sticky="w", pady=(8, 0))
+
+        self.ins_tree = ttk.Treeview(ins_tab, columns=("name", "street", "house_number", "postal_code", "city"), show="headings")
+        for col, text, width in [("name", "Name", 180), ("street", "Strasse", 180), ("house_number", "Hausnummer", 100), ("postal_code", "PLZ", 90), ("city", "Ort", 180)]:
+            self.ins_tree.heading(col, text=text)
+            self.ins_tree.column(col, width=width, anchor="w")
+        self.ins_tree.grid(row=0, column=0, sticky="nsew")
+
+        ins_buttons = ttk.Frame(ins_tab)
+        ins_buttons.grid(row=1, column=0, sticky="ew", pady=(8, 0))
+        ttk.Button(ins_buttons, text="Hinzufügen", command=self.add_ins).pack(side="left")
+        ttk.Button(ins_buttons, text="Bearbeiten", command=self.edit_ins).pack(side="left", padx=(8, 0))
+        ttk.Button(ins_buttons, text="Löschen", command=self.del_ins).pack(side="left", padx=(8, 0))
+
+        self.dep_tree = ttk.Treeview(
+            dep_tab,
+            columns=("name", "insurance_number", "health_insurance", "birth_date", "care_level", "street", "house_number", "postal_code", "city", "bank", "bic", "iban"),
+            show="headings",
+        )
+        for col, text, width in [
+            ("name", "Name", 130),
+            ("insurance_number", "Versichertennummer", 130),
+            ("health_insurance", "Krankenkasse", 120),
+            ("birth_date", "Geburtsdatum", 105),
+            ("care_level", "Pflegegrad", 75),
+            ("street", "Straße", 120),
+            ("house_number", "Hausnummer", 80),
+            ("postal_code", "PLZ", 70),
+            ("city", "Ort", 100),
+            ("bank", "Bank", 100),
+            ("bic", "BIC", 90),
+            ("iban", "IBAN", 150),
+        ]:
+            self.dep_tree.heading(col, text=text)
+            self.dep_tree.column(col, width=width, anchor="w")
+        self.dep_tree.grid(row=0, column=0, sticky="nsew")
+
+        dep_buttons = ttk.Frame(dep_tab)
+        dep_buttons.grid(row=1, column=0, sticky="ew", pady=(8, 0))
+        ttk.Button(dep_buttons, text="Hinzufügen", command=self.add_dep).pack(side="left")
+        ttk.Button(dep_buttons, text="Bearbeiten", command=self.edit_dep).pack(side="left", padx=(8, 0))
+        ttk.Button(dep_buttons, text="Löschen", command=self.del_dep).pack(side="left", padx=(8, 0))
+        ttk.Button(dep_buttons, text="Als Abrechnung öffnen", command=self.open_selected_customer).pack(side="left", padx=(8, 0))
+        self.dep_tree.bind("<Double-1>", lambda _event: self.open_selected_customer())
+
+    def build_month_tab(self):
+        self.tab_months.columnconfigure(0, weight=1)
+        self.tab_months.rowconfigure(1, weight=1)
+        top = ttk.Frame(self.tab_months)
+        top.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        self.month_customer_label = ttk.Label(top, text="")
+        self.month_customer_label.pack(side="left", padx=(0, 16))
+        ttk.Label(top, text="Monat").pack(side="left")
+        box = ttk.Combobox(top, textvariable=self.month_var, values=list(MONTHS.values()), state="readonly", width=18)
+        box.pack(side="left", padx=(8, 0))
+        box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_month())
+        ttk.Button(top, text="Hinzufügen", command=self.add_month_row).pack(side="left", padx=(12, 0))
+        ttk.Button(top, text="Bearbeiten", command=self.edit_month_row).pack(side="left", padx=(8, 0))
+        ttk.Button(top, text="Löschen", command=self.del_month_row).pack(side="left", padx=(8, 0))
+        ttk.Button(top, text="Abrechnung drucken", command=self.print_month).pack(side="left", padx=(8, 0))
+
+        self.month_tree = ttk.Treeview(self.tab_months, columns=("date", "hours", "cost", "remaining_budget", "remaining_days"), show="headings")
+        for col, text, width in [
+            ("date", "Datum", 110),
+            ("hours", "Stunden", 110),
+            ("cost", "Kosten EUR", 120),
+            ("remaining_budget", "Rest Monatsbudget EUR", 160),
+            ("remaining_days", "Rest Tage", 110),
+        ]:
+            self.month_tree.heading(col, text=text)
+            self.month_tree.column(col, width=width, anchor="center")
+        self.month_tree.grid(row=1, column=0, sticky="nsew")
+
+    def build_summary_tab(self):
+        self.tab_summary.columnconfigure(0, weight=1)
+        self.tab_summary.rowconfigure(1, weight=1)
+        self.summary_customer_label = ttk.Label(self.tab_summary, text="")
+        self.summary_customer_label.grid(row=0, column=0, sticky="w", pady=(0, 8))
+        self.summary_tree = ttk.Treeview(self.tab_summary, columns=("month", "hours", "cost", "remaining_budget", "remaining_days"), show="headings")
+        for col, text, width in [
+            ("month", "Monat", 120),
+            ("hours", "Stunden", 120),
+            ("cost", "Kosten EUR", 130),
+            ("remaining_budget", "Rest Monatsbudget EUR", 160),
+            ("remaining_days", "Rest Tage", 110),
+        ]:
+            self.summary_tree.heading(col, text=text)
+            self.summary_tree.column(col, width=width, anchor="center")
+        self.summary_tree.grid(row=1, column=0, sticky="nsew")
+        ttk.Button(self.tab_summary, text="Jahresansicht drucken", command=self.print_year).grid(row=2, column=0, sticky="e", pady=(8, 0))
+
+    def build_kpi_tab(self):
+        self.tab_kpi.columnconfigure(0, weight=1)
+        self.tab_kpi.rowconfigure(2, weight=1)
+        self.kpi_customer_label = ttk.Label(self.tab_kpi, text="")
+        self.kpi_customer_label.grid(row=0, column=0, sticky="w", pady=(0, 8))
+        ttk.Label(
+            self.tab_kpi,
+            text="Hier werden die KPI-Werte des aktuell geöffneten Kunden zentral angezeigt.",
+            justify="left",
+        ).grid(row=1, column=0, sticky="w", pady=(0, 10))
+        self.kpi_tree = ttk.Treeview(self.tab_kpi, columns=("kpi", "actual", "target", "status", "detail"), show="headings", height=10)
+        for col, text, width in [
+            ("kpi", "KPI", 260),
+            ("actual", "Ist", 180),
+            ("target", "Ziel", 170),
+            ("status", "Status", 120),
+            ("detail", "Hinweis / Korrektur", 520),
+        ]:
+            self.kpi_tree.heading(col, text=text)
+            self.kpi_tree.column(col, width=width, anchor="w" if col != "status" else "center")
+        self.kpi_tree.grid(row=2, column=0, sticky="nsew")
+
+    def current_customer_id(self):
+        current_id = self.data.get("current_customer_id", "")
+        if current_id and current_id in self.data["customers"]:
+            return current_id
+        current_id = next(iter(self.data["customers"]))
+        self.data["current_customer_id"] = current_id
+        return current_id
+
+    def current_customer_record(self):
+        return self.data["customers"][self.current_customer_id()]
+
+    def current_base(self):
+        return self.current_customer_record()["base"]
+
+    def current_months(self):
+        return self.current_customer_record()["months"]
+
+    def current_customer_label(self):
+        base = self.current_base()
+        name = (base.get("insured_person", "") or "Unbenannte Person").strip()
+        insurance_number = (base.get("insurance_number", "") or "").strip()
+        if insurance_number:
+            return f"{name} ({insurance_number})"
+        return name
+
+    def app_root_directory(self):
+        local_appdata = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        path = local_appdata / APP_SLUG
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def secure_projects_directory(self):
+        path = self.app_root_directory() / "Daten"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def secure_output_directory(self):
+        path = self.app_root_directory() / "Ausgabe"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def security_config_path(self):
+        return self.app_root_directory() / "security.json"
+
+    def default_security_settings(self):
+        return {
+            "startup_protection": False,
+            "idle_timeout_minutes": 15,
+            "pin_hash": "",
+            "pin_salt": "",
+        }
+
+    def load_security_settings(self):
+        path = self.security_config_path()
+        settings = self.default_security_settings()
+        if not path.exists():
+            return settings
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            if isinstance(raw, dict) and raw.get("format") == "vhp-security-v1":
+                payload = base64.b64decode(raw.get("payload", ""))
+                loaded = json.loads(windows_unprotect_bytes(payload).decode("utf-8"))
+            elif isinstance(raw, dict):
+                loaded = raw
+            else:
+                loaded = {}
+        except Exception:
+            return settings
+        settings.update({k: loaded.get(k, settings[k]) for k in settings})
+        return settings
+
+    def save_security_settings(self):
+        path = self.security_config_path()
+        payload = json.dumps(self.security_settings, ensure_ascii=False, indent=2).encode("utf-8")
+        wrapped = {
+            "format": "vhp-security-v1",
+            "saved_at": datetime.now().isoformat(timespec="seconds"),
+            "payload": base64.b64encode(windows_protect_bytes(payload)).decode("ascii"),
+        }
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(wrapped, f, ensure_ascii=False, indent=2)
+
+    def hash_pin(self, pin, salt=None):
+        use_salt = salt or secrets.token_hex(16)
+        digest = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), use_salt.encode("utf-8"), 200000)
+        return use_salt, base64.b64encode(digest).decode("ascii")
+
+    def security_enabled(self):
+        return bool(self.security_settings.get("startup_protection") and self.security_settings.get("pin_hash"))
+
+    def verify_pin(self, pin):
+        salt = self.security_settings.get("pin_salt", "")
+        stored = self.security_settings.get("pin_hash", "")
+        if not salt or not stored:
+            return False
+        _, current = self.hash_pin(pin, salt=salt)
+        return hmac.compare_digest(current, stored)
+
+    def bind_activity_tracking(self):
+        for sequence in ("<Any-KeyPress>", "<Any-ButtonPress>", "<Motion>"):
+            self.bind_all(sequence, self.record_user_activity, add="+")
+
+    def record_user_activity(self, _event=None):
+        if not self.locked:
+            self.last_activity_at = datetime.now()
+
+    def check_idle_lock(self):
+        try:
+            if self.security_enabled() and not self.locked:
+                idle_seconds = (datetime.now() - self.last_activity_at).total_seconds()
+                idle_limit_seconds = max(60, int(num(self.security_settings.get("idle_timeout_minutes", 15)) * 60))
+                if idle_seconds >= idle_limit_seconds:
+                    self.lock_application("Die App wurde wegen Inaktivität automatisch gesperrt.")
+        finally:
+            self.after(1000, self.check_idle_lock)
+
+    def ensure_unlocked(self, reason_text, allow_cancel=False):
+        if not self.security_enabled():
+            return True
+        while True:
+            dialog = LockDialog(self, "Zugangsschutz", reason_text, allow_cancel=allow_cancel)
+            self.wait_window(dialog)
+            if dialog.result is None:
+                return False
+            if self.verify_pin(dialog.result):
+                self.locked = False
+                self.last_activity_at = datetime.now()
+                self.status_var.set("App entsperrt")
+                return True
+            messagebox.showerror("Zugangsschutz", "Die eingegebene PIN ist nicht korrekt.", parent=self)
+
+    def lock_application(self, reason_text="Die App ist gesperrt."):
+        if self.locked or not self.security_enabled():
+            return True
+        self.locked = True
+        self.status_var.set("App gesperrt")
+        unlocked = self.ensure_unlocked(reason_text, allow_cancel=False)
+        self.locked = False
+        return unlocked
+
+    def project_file_is_protected(self, path):
+        return Path(path).suffix.lower() == ".vhp"
+
+    def protected_project_suggestion(self, customer_base=None):
+        base = customer_base or self.current_base()
+        year = int(num(base.get("year", datetime.now().year)) or datetime.now().year)
+        name = safe_filename_part(base.get("insured_person", ""))
+        return self.secure_projects_directory() / f"{name}_{year}.vhp"
+
+    def project_file_type_label(self, path):
+        if not path:
+            return "Noch nicht gespeichert"
+        return "Geschützte Projektdatei (.vhp)" if self.project_file_is_protected(path) else "Nicht unterstütztes Format"
+
+    def read_project_file(self, path):
+        if not self.project_file_is_protected(path):
+            raise ValueError("Es können nur geschützte Projektdateien im Format .vhp geöffnet werden.")
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        if isinstance(raw, dict) and raw.get("format") == PROTECTED_PROJECT_FORMAT:
+            payload = base64.b64decode(raw.get("payload", ""))
+            decrypted = windows_unprotect_bytes(payload)
+            return json.loads(decrypted.decode("utf-8"))
+        raise ValueError("Die Projektdatei ist nicht im erwarteten geschützten Format gespeichert.")
+
+    def write_project_file(self, path, data):
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not self.project_file_is_protected(target):
+            raise ValueError("Es können nur geschützte Projektdateien im Format .vhp gespeichert werden.")
+        payload = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+        encrypted = windows_protect_bytes(payload)
+        wrapper = {
+            "format": PROTECTED_PROJECT_FORMAT,
+            "encrypted": True,
+            "scope": "current_user_windows",
+            "app": "Verhinderungspflege Desktop",
+            "app_version": APP_VERSION,
+            "saved_at": datetime.now().isoformat(timespec="seconds"),
+            "payload": base64.b64encode(encrypted).decode("ascii"),
+        }
+        with open(target, "w", encoding="utf-8") as f:
+            json.dump(wrapper, f, ensure_ascii=False, indent=2)
+
+    def data_protection_export(self):
+        self.apply_base()
+        current_base = deepcopy(self.current_base())
+        customer_id = self.current_customer_id()
+        export_data = new_data()
+        export_data["meta"]["source"] = f"DSGVO-Export am {datetime.now().strftime('%d.%m.%Y %H:%M')}"
+        export_data["base"] = deepcopy(current_base)
+        export_data["months"] = deepcopy(self.current_months())
+        export_data["customers"] = {customer_id: deepcopy(self.current_customer_record())}
+        export_data["current_customer_id"] = customer_id
+        export_data["replacement_people"] = []
+        export_data["insured_people"] = []
+        export_data["care_dependent_people"] = []
+
+        replacement_name = current_base.get("replacement_person", "").strip()
+        if replacement_name:
+            for person in self.data.get("replacement_people", []):
+                if person.get("name", "").strip() == replacement_name:
+                    export_data["replacement_people"].append(deepcopy(person))
+                    break
+
+        care_person_name = current_base.get("care_person", "").strip()
+        if care_person_name:
+            for person in self.data.get("insured_people", []):
+                if person.get("name", "").strip() == care_person_name:
+                    export_data["insured_people"].append(deepcopy(person))
+                    break
+
+        insured_name = current_base.get("insured_person", "").strip()
+        insurance_number = current_base.get("insurance_number", "").strip()
+        for person in self.data.get("care_dependent_people", []):
+            if customer_key(person.get("name", ""), person.get("insurance_number", "")) == customer_key(insured_name, insurance_number):
+                export_data["care_dependent_people"].append(deepcopy(person))
+                break
+
+        return export_data
+
+    def update_privacy_status_label(self):
+        if not hasattr(self, "privacy_status_label"):
+            return
+        if self.current_file:
+            target = Path(self.current_file)
+            text = f"Datenschutzstatus: {self.project_file_type_label(target)} | Speicherort: {target}"
+        else:
+            suggested = self.protected_project_suggestion()
+            text = f"Datenschutzstatus: Noch nicht gespeichert | Empfohlener Speicherort: {suggested}"
+        self.privacy_status_label.configure(text=text)
+
+    def retention_info_for_base(self, base=None):
+        current_base = base or self.current_base()
+        retention_until = (current_base.get("retention_until", "") or "").strip()
+        note = (current_base.get("retention_note", "") or "").strip()
+        if not retention_until:
+            return {"status": "Keine Löschfrist gesetzt", "detail": "Für diesen Kunden ist noch kein Löschdatum hinterlegt."}
+        try:
+            due_date = datetime.strptime(retention_until, "%d.%m.%Y").date()
+        except ValueError:
+            return {"status": "Ungültige Löschfrist", "detail": f"Hinterlegter Wert: {retention_until}"}
+        today = datetime.now().date()
+        delta = (due_date - today).days
+        if delta < 0:
+            prefix = "Löschfrist abgelaufen"
+            detail = f"Seit {-delta} Tagen löschreif"
+        elif delta == 0:
+            prefix = "Heute löschreif"
+            detail = "Der Kunde sollte heute geprüft oder gelöscht werden."
+        else:
+            prefix = "Löschfrist aktiv"
+            detail = f"Noch {delta} Tage bis zum Löschdatum"
+        if note:
+            detail = f"{detail} | Hinweis: {note}"
+        return {"status": prefix, "detail": detail, "date": retention_until, "days_remaining": delta}
+
+    def update_retention_status_label(self):
+        if not hasattr(self, "retention_status_label"):
+            return
+        info = self.retention_info_for_base()
+        date_part = f" ({info['date']})" if info.get("date") else ""
+        self.retention_status_label.configure(text=f"Löschfrist: {info['status']}{date_part} | {info['detail']}")
+
+    def due_customers(self):
+        due = []
+        for customer_id, record in self.data.get("customers", {}).items():
+            info = self.retention_info_for_base(record.get("base", {}))
+            if info.get("days_remaining") is not None and info["days_remaining"] <= 0:
+                due.append((customer_id, record.get("base", {}), info))
+        return due
+
+    def show_due_deletion_report(self):
+        due = self.due_customers()
+        if not due:
+            messagebox.showinfo("Löschreife Kunden", "Aktuell ist kein Kunde löschreif.", parent=self)
+            return
+        lines = []
+        for _customer_id, base, info in due:
+            name = base.get("insured_person", "Unbenannte Person")
+            insurance_number = base.get("insurance_number", "")
+            label = f"{name} ({insurance_number})" if insurance_number else name
+            lines.append(f"- {label}: {info['status']} am {info.get('date', '')}")
+        messagebox.showwarning(
+            "Löschreife Kunden",
+            "Diese Kunden haben das Löschdatum erreicht oder überschritten:\n\n" + "\n".join(lines),
+            parent=self,
+        )
+
+    def open_retention_dialog(self):
+        current_base = self.current_base()
+        dialog = RetentionDialog(
+            self,
+            {
+                "retention_until": current_base.get("retention_until", ""),
+                "retention_note": current_base.get("retention_note", ""),
+            },
+        )
+        self.wait_window(dialog)
+        if not dialog.result:
+            return
+        current_base["retention_until"] = dialog.result["retention_until"]
+        current_base["retention_note"] = dialog.result["retention_note"]
+        self.sync_root_snapshots()
+        self.update_retention_status_label()
+        if self.current_file:
+            self.save_current_file_silently()
+        self.status_var.set("Löschfrist aktualisiert")
+
+    def app_data_directories(self):
+        candidates = []
+        if getattr(sys, "frozen", False):
+            app_dir = Path(sys.executable).resolve().parent
+        else:
+            app_dir = Path(__file__).resolve().parent
+
+        candidates.append(self.secure_projects_directory())
+        candidates.append(Path.cwd().resolve())
+        candidates.append(app_dir)
+        candidates.append(app_dir.parent)
+
+        unique = []
+        seen = set()
+        for path in candidates:
+            try:
+                resolved = path.resolve()
+            except Exception:
+                continue
+            if resolved in seen or not resolved.exists() or not resolved.is_dir():
+                continue
+            seen.add(resolved)
+            unique.append(resolved)
+        return unique
+
+    def customer_choices_from_data(self, normalized_data):
+        choices = []
+        for customer_id, record in normalized_data.get("customers", {}).items():
+            base = record.get("base", {})
+            name = (base.get("insured_person", "") or "Unbenannte Person").strip()
+            insurance_number = (base.get("insurance_number", "") or "").strip()
+            year = int(num(base.get("year", datetime.now().year)) or datetime.now().year)
+            is_placeholder = customer_id == "kunde" and not insurance_number and name == "Unbenannte Person"
+            if (not name and not insurance_number) or is_placeholder:
+                continue
+            choices.append(
+                {
+                    "id": customer_id,
+                    "name": name,
+                    "insurance_number": insurance_number,
+                    "year": year,
+                }
+            )
+        choices.sort(key=lambda item: (item["name"].lower(), item["insurance_number"]))
+        return choices
+
+    def discover_project_customers(self):
+        discovered = []
+        seen_files = set()
+        for folder in self.app_data_directories():
+            project_files = sorted(folder.glob("*.vhp"))
+            for path in project_files:
+                resolved = path.resolve()
+                if resolved in seen_files:
+                    continue
+                seen_files.add(resolved)
+                try:
+                    normalized = normalize_data(self.read_project_file(path))
+                except Exception:
+                    continue
+                for customer in self.customer_choices_from_data(normalized):
+                    discovered.append(
+                        {
+                            "file_path": str(path),
+                            "file_name": path.name,
+                            "customer_id": customer["id"],
+                            "name": customer["name"],
+                            "insurance_number": customer["insurance_number"],
+                            "year": customer["year"],
+                        }
+                    )
+        return discovered
+
+    def customer_choices(self):
+        return self.customer_choices_from_data(self.data)
+
+    def open_customer_selection_dialog(self, force=False):
+        choices = self.customer_choices()
+        if not choices:
+            if force:
+                messagebox.showinfo("Kundenauswahl", "Es sind noch keine vorhandenen Kunden zum Auswählen vorhanden.", parent=self)
+            return False
+        if len(choices) == 1 and not force:
+            self.switch_customer(choices[0]["id"])
+            return True
+        dialog = CustomerSelectionDialog(self, choices)
+        self.wait_window(dialog)
+        if dialog.result:
+            self.switch_customer(dialog.result)
+            self.status_var.set(f"Einzelabrechnung geöffnet: {self.current_customer_label()}")
+            return True
+        return False
+
+    def save_current_file_silently(self):
+        if not self.current_file:
+            return False
+        self.apply_base()
+        self.write_project_file(self.current_file, self.data)
+        self.update_privacy_status_label()
+        return True
+
+    def open_project_customer_selection_dialog(self):
+        discovered = self.discover_project_customers()
+        if not discovered:
+            messagebox.showinfo("Kundenauswahl", "Im Ordner wurden keine passenden Kundendateien gefunden.", parent=self)
+            return False
+        dialog = StartupDialog(self, discovered)
+        self.wait_window(dialog)
+        if not isinstance(dialog.result, dict) or dialog.result.get("action") != "detected_customer":
+            return False
+        autosaved = self.save_current_file_silently()
+        self.load_json_path(dialog.result["file_path"], selected_customer_id=dialog.result["customer_id"])
+        if autosaved:
+            self.status_var.set(f"Gespeichert und geöffnet: {self.current_customer_label()}")
+        return True
+
+    def load_json_path(self, path, prompt_customer=False, selected_customer_id=None):
+        self.load(self.read_project_file(path), prompt_customer=prompt_customer)
+        self.current_file = str(path)
+        if selected_customer_id and selected_customer_id in self.data.get("customers", {}):
+            self.switch_customer(selected_customer_id)
+        protection = self.project_file_type_label(path)
+        self.status_var.set("Geschützte Projektdatei geöffnet")
+        self.update_privacy_status_label()
+        return True
+
+    def open_startup_dialog_once(self):
+        if self.startup_dialog_shown:
+            return
+        self.startup_dialog_shown = True
+        if not self.ensure_unlocked("Bitte PIN eingeben, um die App zu starten.", allow_cancel=True):
+            self.destroy()
+            return
+        dialog = StartupDialog(self, self.discover_project_customers())
+        self.wait_window(dialog)
+        if isinstance(dialog.result, dict) and dialog.result.get("action") == "detected_customer":
+            self.load_json_path(dialog.result["file_path"], selected_customer_id=dialog.result["customer_id"])
+        elif dialog.result == "project":
+            self.open_json(prompt_customer=True)
+        elif dialog.result == "excel":
+            self.import_excel(prompt_customer=True)
+        else:
+            self.status_var.set("Leere Datei gestartet")
+
+    def update_customer_labels(self):
+        label = f"Aktive Einzelabrechnung: {self.current_customer_label()}"
+        self.customer_status_var.set(label)
+        if hasattr(self, "month_customer_label"):
+            self.month_customer_label.configure(text=label)
+        if hasattr(self, "summary_customer_label"):
+            year = self.current_base().get("year", datetime.now().year)
+            self.summary_customer_label.configure(text=f"{label} | Abrechnungsjahr: {year}")
+        if hasattr(self, "kpi_customer_label"):
+            year = self.current_base().get("year", datetime.now().year)
+            self.kpi_customer_label.configure(text=f"{label} | Abrechnungsjahr: {year}")
+        self.update_privacy_status_label()
+        self.update_retention_status_label()
+
+    def sync_root_snapshots(self):
+        self.data["base"] = deepcopy(self.current_base())
+        self.data["months"] = deepcopy(self.current_months())
+
+    def ensure_customer_record(self, insured_person, insurance_number=""):
+        cid = customer_key(insured_person, insurance_number)
+        if cid not in self.data["customers"]:
+            self.data["customers"][cid] = customer_record_template(insured_person, insurance_number)
+        else:
+            if insured_person:
+                self.data["customers"][cid]["base"]["insured_person"] = insured_person
+            if insurance_number:
+                self.data["customers"][cid]["base"]["insurance_number"] = insurance_number
+        return cid
+
+    def switch_customer(self, customer_id):
+        if customer_id not in self.data["customers"]:
+            return
+        self.data["current_customer_id"] = customer_id
+        self.sync_root_snapshots()
+        self.load_customer_into_form()
+        self.refresh_month()
+        self.refresh_summary()
+
+    def load_customer_into_form(self):
+        current_base = self.current_base()
+        for key, var in self.base_vars.items():
+            value = current_base.get(key, "")
+            if key == "year":
+                var.set(str(int(value or datetime.now().year)))
+            elif isinstance(value, float):
+                var.set(self.fmt(value))
+            else:
+                var.set(str(value))
+        self.application_approved_var.set(bool(current_base.get("application_approved", False)))
+        self.update_base_lists()
+        self.update_hourly_wage_label()
+        self.update_customer_labels()
+
+    def load(self, data):
+        self.data = normalize_data(data)
+        for key, var in self.base_vars.items():
+            value = self.data["base"].get(key, "")
+            var.set(str(int(value)) if key == "year" else (f"{value:.2f}".rstrip("0").rstrip(".") if isinstance(value, float) else str(value)))
+        self.refresh_people()
+        self.refresh_month()
+        self.refresh_summary()
+        self.status_var.set(self.data["meta"].get("source", "Bereit") or "Bereit")
+
+    def apply_base(self):
+        self.data["base"] = {
+            "year": int(num(self.base_vars["year"].get()) or datetime.now().year),
+            "insured_person": self.base_vars["insured_person"].get().strip(),
+            "insurance_number": self.base_vars["insurance_number"].get().strip(),
+            "replacement_person": self.base_vars["replacement_person"].get().strip(),
+            "reason": self.base_vars["reason"].get().strip(),
+            "relationship": self.base_vars["relationship"].get().strip(),
+            "residence": self.base_vars["residence"].get().strip(),
+            "hourly_wage": num(self.base_vars["hourly_wage"].get()),
+        }
+        self.refresh_summary()
+        self.status_var.set("Stammdaten aktualisiert")
+
+    def fmt(self, value):
+        return f"{num(value):.2f}".rstrip("0").rstrip(".")
+
+    def decimal_fmt(self, value):
+        return self.fmt(value).replace(".", ",")
+
+    def percent_fmt(self, value):
+        return f"{num(value):.1f}".replace(".", ",") + " %"
+
+    def pdf_path(self, filename):
+        return self.secure_output_directory() / filename
+
+    def open_pdf_file(self, path):
+        try:
+            os.startfile(str(path))
+            self.status_var.set("PDF geöffnet")
+        except OSError as exc:
+            messagebox.showerror("PDF-Ausgabe", f"Die PDF-Datei konnte nicht geöffnet werden:\n{exc}", parent=self)
+
+    def pdf_font_names(self):
+        regular_name = "Helvetica"
+        bold_name = "Helvetica-Bold"
+        if getattr(self, "_pdf_fonts_ready", False):
+            return self._pdf_font_regular, self._pdf_font_bold
+
+        font_candidates = [
+            ("Arial", "arial.ttf", "arialbd.ttf"),
+            ("SegoeUI", "segoeui.ttf", "segoeuib.ttf"),
+        ]
+        fonts_dir = Path(os.environ.get("WINDIR", "C:\\Windows")) / "Fonts"
+        for font_prefix, regular_file, bold_file in font_candidates:
+            regular_path = fonts_dir / regular_file
+            bold_path = fonts_dir / bold_file
+            if regular_path.exists() and bold_path.exists():
+                regular_name = f"{font_prefix}Regular"
+                bold_name = f"{font_prefix}Bold"
+                if regular_name not in pdfmetrics.getRegisteredFontNames():
+                    pdfmetrics.registerFont(TTFont(regular_name, str(regular_path)))
+                if bold_name not in pdfmetrics.getRegisteredFontNames():
+                    pdfmetrics.registerFont(TTFont(bold_name, str(bold_path)))
+                break
+
+        self._pdf_font_regular = regular_name
+        self._pdf_font_bold = bold_name
+        self._pdf_fonts_ready = True
+        return regular_name, bold_name
+
+    def build_pdf_styles(self):
+        styles = getSampleStyleSheet()
+        regular_font, bold_font = self.pdf_font_names()
+        return {
+            "title": ParagraphStyle(
+                "pdf_title",
+                parent=styles["Heading1"],
+                fontName=bold_font,
+                fontSize=14,
+                leading=15,
+                alignment=1,
+                spaceAfter=2,
+            ),
+            "subtitle": ParagraphStyle(
+                "pdf_subtitle",
+                parent=styles["Normal"],
+                fontName=bold_font,
+                fontSize=9,
+                leading=10,
+                alignment=1,
+                spaceAfter=4,
+            ),
+            "meta": ParagraphStyle(
+                "pdf_meta",
+                parent=styles["Normal"],
+                fontName=bold_font,
+                fontSize=7,
+                leading=8,
+                spaceAfter=0,
+            ),
+            "cell": ParagraphStyle(
+                "pdf_cell",
+                parent=styles["Normal"],
+                fontName=regular_font,
+                fontSize=6,
+                leading=7,
+                spaceAfter=0,
+            ),
+            "cell_bold": ParagraphStyle(
+                "pdf_cell_bold",
+                parent=styles["Normal"],
+                fontName=bold_font,
+                fontSize=6,
+                leading=7,
+                spaceAfter=0,
+            ),
+            "cell_center": ParagraphStyle(
+                "pdf_cell_center",
+                parent=styles["Normal"],
+                fontName=regular_font,
+                fontSize=6,
+                leading=7,
+                alignment=1,
+                spaceAfter=0,
+            ),
+            "section": ParagraphStyle(
+                "pdf_section",
+                parent=styles["Normal"],
+                fontName=bold_font,
+                fontSize=6,
+                leading=7,
+                alignment=1,
+                spaceAfter=0,
+            ),
+        }
+
+    def pdf_paragraph(self, text, style):
+        value = escape(unicodedata.normalize("NFC", text or "")).replace("\n", "<br/>")
+        return Paragraph(value, style)
+
+    def build_signature_flowables(self, replacement_person, signature_date, styles):
+        name = replacement_person.get("name", "") or self.current_base().get("replacement_person", "")
+        flowables = [self.pdf_paragraph(f"Datum: {signature_date}", styles["cell"]), Spacer(1, 1.5 * mm)]
+        raw_data = replacement_person.get("signature_data", "")
+        if raw_data:
+            try:
+                image_bytes = base64.b64decode(raw_data)
+                with PILImage.open(io.BytesIO(image_bytes)) as signature_image:
+                    width_px, height_px = signature_image.size
+                if width_px > 0 and height_px > 0:
+                    max_width = 42 * mm
+                    max_height = 10 * mm
+                    scale = min(max_width / width_px, max_height / height_px)
+                    image_buffer = io.BytesIO(image_bytes)
+                    signature = PlatypusImage(image_buffer, width=width_px * scale, height=height_px * scale)
+                    signature.hAlign = "CENTER"
+                    flowables.extend([signature, Spacer(1, 1 * mm)])
+            except Exception:
+                pass
+        flowables.append(self.pdf_paragraph(f"Unterschrift der Ersatzpflegeperson\n{name}", styles["cell"]))
+        return flowables
+
+    def save_pdf_document(self, path, story):
+        doc = SimpleDocTemplate(
+            str(path),
+            pagesize=A4,
+            leftMargin=20 * mm,
+            rightMargin=20 * mm,
+            topMargin=20 * mm,
+            bottomMargin=20 * mm,
+        )
+        doc.build(story)
+        return path
+
+    def quarter_pdf_chart(self, breakdown):
+        chart_items = []
+        colors_by_label = {
+            "Q1": colors.HexColor("#3b82f6"),
+            "Q2": colors.HexColor("#14b8a6"),
+            "Q3": colors.HexColor("#f59e0b"),
+            "Q4": colors.HexColor("#ef4444"),
+            "Restbudget": colors.HexColor("#cbd5e1"),
+            "Über Budget": colors.HexColor("#7c3aed"),
+        }
+        for quarter in breakdown["quarters"]:
+            if quarter["cost"] > 0:
+                chart_items.append((quarter["label"], quarter["cost"], quarter["percent"]))
+        if breakdown["over_budget"] > 0:
+            if breakdown["remaining_budget"] > 0:
+                chart_items.append(("Restbudget", breakdown["remaining_budget"], breakdown["remaining_percent"]))
+            chart_items.append(("Über Budget", breakdown["over_budget"], breakdown["over_budget_percent"]))
+        else:
+            chart_items.append(("Restbudget", max(breakdown["remaining_budget"], 0.01), breakdown["remaining_percent"]))
+
+        drawing = Drawing(160 * mm, 78 * mm)
+        pie = Pie()
+        pie.x = 8 * mm
+        pie.y = 2 * mm
+        pie.width = 70 * mm
+        pie.height = 55 * mm
+        pie.data = [max(item[1], 0.01) for item in chart_items]
+        pie.labels = [f"{item[0]} {item[2]:.1f} %".replace(".", ",", 1) for item in chart_items]
+        pie.sideLabels = True
+        pie.simpleLabels = False
+        pie.slices.strokeWidth = 0.5
+        pie.slices.strokeColor = colors.white
+        for index, item in enumerate(chart_items):
+            pie.slices[index].fillColor = colors_by_label[item[0]]
+            pie.slices[index].popout = 2 if item[0] == "Über Budget" else 0
+        drawing.add(pie)
+        drawing.add(String(100 * mm, 48 * mm, "Quartalsübersicht", fontName=self.pdf_font_names()[1], fontSize=11, fillColor=colors.HexColor("#111827")))
+        drawing.add(
+            String(
+                100 * mm,
+                40 * mm,
+                f"Verbraucht: {breakdown['spent_percent']:.1f} %".replace(".", ",", 1),
+                fontName=self.pdf_font_names()[1],
+                fontSize=10,
+                fillColor=colors.HexColor("#111827"),
+            )
+        )
+        drawing.add(
+            String(
+                100 * mm,
+                33 * mm,
+                self.money_fmt(breakdown["total_spent"]),
+                fontName=self.pdf_font_names()[0],
+                fontSize=9,
+                fillColor=colors.HexColor("#374151"),
+            )
+        )
+        return drawing
+
+    def money_fmt(self, value):
+        amount = f"{num(value):,.2f}"
+        amount = amount.replace(",", "X").replace(".", ",").replace("X", ".")
+        return f"{amount} EUR"
+
+    def money_cell_fmt(self, value):
+        return "- EUR" if abs(num(value)) < 0.005 else self.money_fmt(value)
+
+    def hours_fmt(self, value):
+        total_minutes = max(0, round(num(value) * 60))
+        return f"{total_minutes // 60}:{total_minutes % 60:02d}"
+
+    def month_number(self, month_name):
+        normalized_name = unicodedata.normalize("NFC", month_name or "")
+        if normalized_name in MONTH_NUMBER_BY_NAME:
+            return MONTH_NUMBER_BY_NAME[normalized_name]
+        folded_name = unicodedata.normalize("NFKD", normalized_name).encode("ascii", "ignore").decode("ascii").lower()
+        fallback_map = {
+            "januar": 1,
+            "februar": 2,
+            "marz": 3,
+            "maerz": 3,
+            "april": 4,
+            "mai": 5,
+            "juni": 6,
+            "juli": 7,
+            "august": 8,
+            "september": 9,
+            "oktober": 10,
+            "november": 11,
+            "dezember": 12,
+        }
+        return fallback_map.get(folded_name, datetime.now().month)
+
+    def format_full_date(self, date_obj):
+        return f"{GERMAN_WEEKDAYS[date_obj.weekday()]}, {date_obj.day}. {GERMAN_MONTH_NAMES[date_obj.month]} {date_obj.year}"
+
+    def lookup_person_record(self, people_key, selected_name):
+        name = (selected_name or "").strip()
+        if not name:
+            return {}
+        for person in self.data.get(people_key, []):
+            if person.get("name", "").strip() == name:
+                return person
+        return {}
+
+    def lookup_care_dependent_record(self, selected_name, insurance_number=""):
+        name = (selected_name or "").strip()
+        insurance = (insurance_number or "").strip()
+        for person in self.data.get("care_dependent_people", []):
+            if insurance and person.get("insurance_number", "").strip() == insurance:
+                return person
+            if name and person.get("name", "").strip() == name:
+                return person
+        return {}
+
+    def join_address_line(self, person):
+        return " ".join(part for part in [person.get("street", "").strip(), person.get("house_number", "").strip()] if part).strip()
+
+    def join_postal_city(self, person):
+        return " ".join(part for part in [person.get("postal_code", "").strip(), person.get("city", "").strip()] if part).strip()
+
+    def parse_date_value(self, value):
+        try:
+            return datetime.strptime((value or "").strip(), "%d.%m.%Y")
+        except (TypeError, ValueError):
+            return None
+
+    def current_month_application_entries(self):
+        entries = []
+        for item in self.aggregate_month_entries(self.month_var.get()).values():
+            total_hours = num(item.get("absence_hours", 0))
+            total_cost = num(item.get("budget_cost", 0)) + num(item.get("extra_cost", 0))
+            if total_hours <= 0:
+                continue
+            entries.append(
+                {
+                    "date": item["date"],
+                    "hours": total_hours,
+                    "cost": total_cost or (total_hours * num(self.current_base().get("hourly_wage", 0))),
+                }
+            )
+        return sorted(entries, key=lambda item: item["date"])
+
+    def current_month_application_mode(self, entries):
+        if not entries:
+            return ""
+        limit = self.hours_per_day_limit()
+        modes = {"ganztägig" if item["hours"] >= limit else "stundenweise" for item in entries}
+        if len(modes) > 1:
+            return "gemischt"
+        return next(iter(modes))
+
+    def bool_text(self, value):
+        return "Ja" if value else "Nein"
+
+    def relationship_is_relative(self):
+        return self.current_base().get("relationship", "").strip() == "verwandt / verschwägert bis 2. Grad"
+
+    def residence_is_shared(self):
+        return self.current_base().get("residence", "").strip() == "lebt im selben Haushalt"
+
+    def application_context(self, insurer_label):
+        self.apply_base()
+        current_base = self.current_base()
+        dependent = self.lookup_care_dependent_record(current_base.get("insured_person", ""), current_base.get("insurance_number", ""))
+        care_person = self.lookup_person_record("insured_people", current_base.get("care_person", ""))
+        replacement = self.lookup_person_record("replacement_people", current_base.get("replacement_person", ""))
+        entries = self.current_month_application_entries()
+        month = self.month_var.get()
+        mode = self.current_month_application_mode(entries)
+        missing = []
+
+        if not current_base.get("insured_person", "").strip():
+            missing.append("Pflegebedürftige Person")
+        if not current_base.get("insurance_number", "").strip():
+            missing.append("Versichertennummer")
+        if not current_base.get("care_person", "").strip():
+            missing.append("Pflegeperson")
+        if not current_base.get("replacement_person", "").strip():
+            missing.append("Ersatzpflegekraft")
+        if not current_base.get("reason", "").strip():
+            missing.append("Grund der Abwesenheit")
+        if not current_base.get("relationship", "").strip():
+            missing.append("Beziehung zum Versicherten")
+        if not current_base.get("residence", "").strip():
+            missing.append("Wohnort / häusliche Gemeinschaft")
+        if not care_person.get("street", "").strip():
+            missing.append("Straße der Pflegeperson")
+        if not care_person.get("house_number", "").strip():
+            missing.append("Hausnummer der Pflegeperson")
+        if not care_person.get("postal_code", "").strip():
+            missing.append("PLZ der Pflegeperson")
+        if not care_person.get("city", "").strip():
+            missing.append("Ort der Pflegeperson")
+        if not replacement.get("street", "").strip():
+            missing.append("Straße der Ersatzpflegekraft")
+        if not replacement.get("house_number", "").strip():
+            missing.append("Hausnummer der Ersatzpflegekraft")
+        if not replacement.get("postal_code", "").strip():
+            missing.append("PLZ der Ersatzpflegekraft")
+        if not replacement.get("city", "").strip():
+            missing.append("Ort der Ersatzpflegekraft")
+        if not entries:
+            missing.append(f"Im Monat {month} liegen keine abrechenbaren Einträge vor")
+        elif mode == "gemischt":
+            missing.append(
+                f"Im Monat {month} sind stundenweise und ganztägige Einträge gemischt. Bitte für den Antrag trennen."
+            )
+
+        if insurer_label == "vivida BKK":
+            if not dependent.get("birth_date", "").strip():
+                missing.append("Geburtsdatum der pflegebedürftigen Person")
+            elif not self.parse_date_value(dependent.get("birth_date", "")):
+                missing.append("Geburtsdatum der pflegebedürftigen Person im Format TT.MM.JJJJ")
+            if not dependent.get("street", "").strip():
+                missing.append("Straße der pflegebedürftigen Person")
+            if not dependent.get("house_number", "").strip():
+                missing.append("Hausnummer der pflegebedürftigen Person")
+            if not dependent.get("postal_code", "").strip():
+                missing.append("PLZ der pflegebedürftigen Person")
+            if not dependent.get("city", "").strip():
+                missing.append("Ort der pflegebedürftigen Person")
+            if not current_base.get("home_care_last_6_months", "").strip():
+                missing.append("Pflege in häuslicher Umgebung in den letzten 6 Monaten")
+
+        if missing:
+            return {"missing": missing}
+
+        period_from = entries[0]["date"].strftime("%d.%m.%Y")
+        period_to = entries[-1]["date"].strftime("%d.%m.%Y")
+        total_hours = sum(item["hours"] for item in entries)
+        total_cost = sum(item["cost"] for item in entries)
+        return {
+            "missing": [],
+            "base": current_base,
+            "dependent": dependent,
+            "care_person": care_person,
+            "replacement": replacement,
+            "entries": entries,
+            "period_from": period_from,
+            "period_to": period_to,
+            "mode": mode,
+            "total_hours": total_hours,
+            "total_cost": total_cost,
+            "month": month,
+            "year": int(num(current_base.get("year", datetime.now().year)) or datetime.now().year),
+        }
+
+    def show_application_missing(self, insurer_label, missing):
+        messagebox.showwarning(
+            f"Antrag {insurer_label}",
+            "Der Antrag kann noch nicht erzeugt werden.\n\nEs fehlen noch diese Angaben:\n- " + "\n- ".join(missing),
+            parent=self,
+        )
+
+    def current_health_insurance(self):
+        current_base = self.current_base()
+        dependent = self.lookup_care_dependent_record(current_base.get("insured_person", ""), current_base.get("insurance_number", ""))
+        return (dependent.get("health_insurance", "") or "").strip()
+
+    def insurer_key(self, insurer_label):
+        return (insurer_label or "").strip().casefold()
+
+    def application_form_specs(self, insurer_label):
+        common = [
+            {"key": "insured_person", "label": "Pflegebedürftige Person", "readonly": True, "required": True},
+            {"key": "insurance_number", "label": "Versichertennummer", "readonly": True, "required": True},
+            {"key": "care_person", "label": "Pflegeperson", "readonly": True, "required": True},
+            {"key": "care_person_address", "label": "Anschrift Pflegeperson", "required": True},
+            {"key": "replacement_person", "label": "Ersatzpflegekraft", "readonly": True, "required": True},
+            {"key": "replacement_person_address", "label": "Anschrift Ersatzpflegekraft", "required": True},
+            {"key": "reason_text", "label": "Grund der Verhinderung", "required": True},
+            {
+                "key": "care_type",
+                "label": "Art der Verhinderungspflege",
+                "type": "combo",
+                "options": ["Stundenweise Verhinderungspflege", "Ganztägige Verhinderungspflege"],
+                "required": True,
+            },
+            {"key": "period_from", "label": "Zeitraum von", "required": True, "date": True},
+            {"key": "period_to", "label": "Zeitraum bis", "required": True, "date": True},
+            {"key": "relationship_relative", "label": "Bis zum 2. Grad verwandt / verschwägert", "type": "combo", "options": YES_NO_OPTIONS, "required": True},
+            {"key": "shared_household", "label": "Gemeinsamer Haushalt", "type": "combo", "options": YES_NO_OPTIONS, "required": True},
+            {"key": "total_hours", "label": "Stunden gesamt", "required": True},
+            {"key": "total_cost", "label": "Kosten gesamt in EUR", "required": True},
+        ]
+        if self.insurer_key(insurer_label) == "vivida bkk":
+            common[7]["options"] = ["Stundenweise Verhinderungspflege", "Tageweise Verhinderungspflege"]
+            common[2:2] = [
+                {"key": "birth_date", "label": "Geburtsdatum", "required": True, "date": True},
+                {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
+            ]
+            common.extend(
+                [
+                    {"key": "home_care_last_6_months", "label": "Pflege in häuslicher Umgebung in den letzten 6 Monaten", "type": "combo", "options": YES_NO_OPTIONS, "required": True},
+                    {"key": "short_term_care_transfer", "label": "Übertrag aus Kurzzeitpflege in EUR", "required": True},
+                ]
+            )
+        return common
+
+    def build_application_form_defaults(self, insurer_label, context):
+        current_base = context["base"]
+        dependent = context["dependent"]
+        care_person = context["care_person"]
+        replacement = context["replacement"]
+        defaults = {
+            "insured_person": current_base.get("insured_person", ""),
+            "insurance_number": current_base.get("insurance_number", ""),
+            "care_person": current_base.get("care_person", ""),
+            "care_person_address": f"{self.join_address_line(care_person)}, {self.join_postal_city(care_person)}".strip(", "),
+            "replacement_person": current_base.get("replacement_person", ""),
+            "replacement_person_address": f"{self.join_address_line(replacement)}, {self.join_postal_city(replacement)}".strip(", "),
+            "reason_text": current_base.get("reason", ""),
+            "care_type": "Stundenweise Verhinderungspflege" if context["mode"] == "stundenweise" else "Ganztägige Verhinderungspflege",
+            "period_from": context["period_from"],
+            "period_to": context["period_to"],
+            "relationship_relative": self.bool_text(self.relationship_is_relative()),
+            "shared_household": self.bool_text(self.residence_is_shared()),
+            "total_hours": self.fmt(context["total_hours"]),
+            "total_cost": self.money_fmt(context["total_cost"]).replace(" EUR", ""),
+        }
+        if self.insurer_key(insurer_label) == "vivida bkk":
+            defaults.update(
+                {
+                    "care_type": "Stundenweise Verhinderungspflege" if context["mode"] == "stundenweise" else "Tageweise Verhinderungspflege",
+                    "birth_date": dependent.get("birth_date", ""),
+                    "dependent_address": f"{self.join_address_line(dependent)}, {self.join_postal_city(dependent)}".strip(", "),
+                    "home_care_last_6_months": current_base.get("home_care_last_6_months", ""),
+                    "short_term_care_transfer": self.fmt(current_base.get("short_term_care_transfer", 0)),
+                }
+            )
+        return defaults
+
+    def open_application_form(self):
+        insurer_label = self.current_health_insurance()
+        if not insurer_label:
+            messagebox.showinfo("Antrag", "Bitte zuerst bei der pflegebedürftigen Person eine Krankenkasse auswählen.", parent=self)
+            return
+        context = self.application_context(insurer_label)
+        if context.get("missing"):
+            self.show_application_missing(insurer_label, context["missing"])
+            return
+        dialog = ApplicationFormDialog(
+            self,
+            insurer_label,
+            self.application_form_specs(insurer_label),
+            self.build_application_form_defaults(insurer_label, context),
+        )
+        self.wait_window(dialog)
+        if not dialog.result:
+            return
+        insurer_key = self.insurer_key(insurer_label)
+        if insurer_key == "vivida bkk":
+            pdf_path = self.save_vivida_application_pdf(dialog.result)
+        elif insurer_key == "novitas bkk":
+            pdf_path = self.save_novitas_application_pdf(dialog.result)
+        else:
+            pdf_path = self.save_generic_application_pdf(insurer_label, dialog.result)
+        self.open_pdf_file(pdf_path)
+        self.offer_print_pdf(pdf_path)
+
+    def offer_print_pdf(self, path):
+        try:
+            should_print = messagebox.askyesno("Antrag", "PDF gespeichert. Jetzt drucken?", parent=self)
+        except Exception:
+            should_print = False
+        if not should_print:
+            return
+        try:
+            os.startfile(str(path), "print")
+            self.status_var.set("PDF an Drucker übergeben")
+        except OSError as exc:
+            messagebox.showerror("Drucken", f"Die PDF-Datei konnte nicht gedruckt werden:\n{exc}", parent=self)
+
+    def form_table(self, rows, content_width, styles, first_col_width=58 * mm):
+        table = Table(
+            [[self.pdf_paragraph(label, styles["cell_bold"]), self.pdf_paragraph(value, styles["cell"])] for label, value in rows],
+            colWidths=[first_col_width, content_width - first_col_width],
+        )
+        table.setStyle(
+            TableStyle(
+                [
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#666666")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ]
+            )
+        )
+        return table
+
+    def aggregate_month_entries(self, month):
+        current_base = self.current_base()
+        hourly_wage = num(current_base.get("hourly_wage", 0))
+        aggregated = {}
+        for row in self.current_months().get(month, []):
+            try:
+                date_obj = datetime.strptime(row["date"], "%d.%m.%Y")
+            except (KeyError, ValueError, TypeError):
+                continue
+            key = date_obj.strftime("%Y-%m-%d")
+            item = aggregated.setdefault(
+                key,
+                {
+                    "date": date_obj,
+                    "budget_hours": 0.0,
+                    "budget_cost": 0.0,
+                    "extra_hours": 0.0,
+                    "extra_cost": 0.0,
+                    "absence_hours": 0.0,
+                },
+            )
+            budget_hours = num(row.get("budget_hours", 0))
+            extra_hours = num(row.get("extra_hours", 0))
+            absence_hours = num(row.get("absence_hours", 0)) or self.entry_total_hours(row)
+            item["budget_hours"] += budget_hours
+            item["budget_cost"] += num(row.get("budget_cost", 0)) or (budget_hours * hourly_wage)
+            item["extra_hours"] += extra_hours
+            item["extra_cost"] += num(row.get("extra_cost", 0)) or (extra_hours * hourly_wage)
+            item["absence_hours"] += absence_hours
+        return aggregated
+
+    def entry_total_hours(self, entry):
+        hours = num(entry.get("budget_hours", 0)) + num(entry.get("extra_hours", 0))
+        return hours if hours else num(entry.get("absence_hours", 0))
+
+    def entry_total_cost(self, entry):
+        cost = num(entry.get("budget_cost", 0)) + num(entry.get("extra_cost", 0))
+        if cost:
+            return cost
+        return self.entry_total_hours(entry) * num(self.current_base().get("hourly_wage", 0))
+
+    def monthly_budget_limit(self):
+        return num(self.current_base().get("annual_budget", 3539.0)) / 12
+
+    def monthly_days_limit(self):
+        return num(self.current_base().get("annual_days_limit", 56.0)) / 12
+
+    def hours_per_day_limit(self):
+        limit = num(self.current_base().get("hourly_limit", 8.0))
+        return limit if limit else 8.0
+
+    def quarter_budget_breakdown(self):
+        annual_budget = max(num(self.current_base().get("annual_budget", 3539.0)), 0.0)
+        quarter_map = {
+            "Q1": ["Januar", "Februar", "März"],
+            "Q2": ["April", "Mai", "Juni"],
+            "Q3": ["Juli", "August", "September"],
+            "Q4": ["Oktober", "November", "Dezember"],
+        }
+        quarters = []
+        total_spent = 0.0
+        for quarter, months in quarter_map.items():
+            cost = sum(self.totals(month)["cost"] for month in months)
+            total_spent += cost
+            percent = (cost / annual_budget * 100.0) if annual_budget else 0.0
+            quarters.append({"label": quarter, "cost": cost, "percent": percent})
+
+        remaining_budget = max(annual_budget - total_spent, 0.0)
+        remaining_percent = (remaining_budget / annual_budget * 100.0) if annual_budget else 0.0
+        over_budget = max(total_spent - annual_budget, 0.0)
+        over_budget_percent = (over_budget / annual_budget * 100.0) if annual_budget else 0.0
+        return {
+            "annual_budget": annual_budget,
+            "quarters": quarters,
+            "total_spent": total_spent,
+            "spent_percent": (total_spent / annual_budget * 100.0) if annual_budget else 0.0,
+            "remaining_budget": remaining_budget,
+            "remaining_percent": remaining_percent,
+            "over_budget": over_budget,
+            "over_budget_percent": over_budget_percent,
+        }
+
+    def budget_alert_config(self, breakdown):
+        spent_percent = breakdown.get("spent_percent", 0.0)
+        if breakdown.get("over_budget", 0.0) > 0:
+            return {
+                "text": "Budget überschritten",
+                "detail": "Das Jahresbudget ist bereits überschritten. Bitte weitere Einträge prüfen.",
+                "bg": "#7f1d1d",
+                "fg": "#ffffff",
+            }
+        if spent_percent >= 85.0:
+            return {
+                "text": "Budget kritisch",
+                "detail": "Das Jahresbudget ist fast ausgeschöpft.",
+                "bg": "#b45309",
+                "fg": "#ffffff",
+            }
+        if spent_percent >= 60.0:
+            return {
+                "text": "Budget im Blick behalten",
+                "detail": "Ein großer Teil des Jahresbudgets ist bereits verbraucht.",
+                "bg": "#facc15",
+                "fg": "#111827",
+            }
+        return {
+            "text": "Budget im grünen Bereich",
+            "detail": "Das Jahresbudget hat aktuell noch ausreichend Reserve.",
+            "bg": "#15803d",
+            "fg": "#ffffff",
+        }
+
+    def year_entries(self):
+        entries = []
+        for month in MONTHS.values():
+            entries.extend(self.current_months().get(month, []))
+        return entries
+
+    def annual_days_used(self):
+        daily_hour_limit = self.hours_per_day_limit()
+        if not daily_hour_limit:
+            return 0.0
+        return sum(self.entry_total_hours(entry) / daily_hour_limit for entry in self.year_entries())
+
+    def daily_limit_violations(self):
+        daily_hour_limit = self.hours_per_day_limit()
+        if not daily_hour_limit:
+            return 0
+        return sum(1 for entry in self.year_entries() if self.entry_total_hours(entry) > daily_hour_limit + 1e-9)
+
+    def data_completeness(self):
+        current_base = self.current_base()
+        dependent = self.lookup_care_dependent_record(current_base.get("insured_person", ""), current_base.get("insurance_number", ""))
+        care_person = self.lookup_person_record("insured_people", current_base.get("care_person", ""))
+        replacement = self.lookup_person_record("replacement_people", current_base.get("replacement_person", ""))
+        checks = [
+            ("Pflegebedürftige Person", bool(current_base.get("insured_person", "").strip())),
+            ("Versichertennummer", bool(current_base.get("insurance_number", "").strip())),
+            ("Pflegeperson", bool(current_base.get("care_person", "").strip())),
+            ("Ersatzpflegekraft", bool(current_base.get("replacement_person", "").strip())),
+            ("Grund der Abwesenheit", bool(current_base.get("reason", "").strip())),
+            ("Beziehung zum Versicherten", bool(current_base.get("relationship", "").strip())),
+            ("Wohnort", bool(current_base.get("residence", "").strip())),
+            ("Pflegegrad", bool(dependent.get("care_level", "").strip())),
+            ("Geburtsdatum", bool(dependent.get("birth_date", "").strip())),
+            ("Straße der pflegebedürftigen Person", bool(dependent.get("street", "").strip())),
+            ("PLZ der pflegebedürftigen Person", bool(dependent.get("postal_code", "").strip())),
+            ("Straße der Pflegeperson", bool(care_person.get("street", "").strip())),
+            ("PLZ der Pflegeperson", bool(care_person.get("postal_code", "").strip())),
+            ("Straße der Ersatzpflegekraft", bool(replacement.get("street", "").strip())),
+            ("PLZ der Ersatzpflegekraft", bool(replacement.get("postal_code", "").strip())),
+            ("Unterschrift der Ersatzpflegekraft", bool(replacement.get("signature_data", "").strip())),
+            ("Bank", bool(dependent.get("bank", "").strip())),
+            ("IBAN", bool(dependent.get("iban", "").strip())),
+            ("BIC", bool(dependent.get("bic", "").strip())),
+        ]
+        total = len(checks)
+        completed = sum(1 for _label, item in checks if item)
+        percent = (completed / total * 100.0) if total else 0.0
+        missing = [label for label, item in checks if not item]
+        return completed, total, percent, missing
+
+    def kpi_rows(self):
+        breakdown = self.quarter_budget_breakdown()
+        annual_budget = breakdown["annual_budget"]
+        worst_quarter = max(breakdown["quarters"], key=lambda quarter: quarter["percent"], default={"label": "Q1", "percent": 0.0, "cost": 0.0})
+        max_quarter = worst_quarter["percent"]
+        annual_days_limit = max(num(self.current_base().get("annual_days_limit", 56.0)), 0.0)
+        used_days = self.annual_days_used()
+        used_days_percent = (used_days / annual_days_limit * 100.0) if annual_days_limit else 0.0
+        violations = self.daily_limit_violations()
+        completed, total, completeness_percent, missing_fields = self.data_completeness()
+        remaining_budget = breakdown["annual_budget"] - breakdown["total_spent"]
+        remaining_days = annual_days_limit - used_days
+        daily_hour_limit = self.hours_per_day_limit()
+        violation_dates = []
+        for entry in self.year_entries():
+            total_hours = self.entry_total_hours(entry)
+            if total_hours > daily_hour_limit + 1e-9:
+                violation_dates.append(f"{entry.get('date', '')} ({self.fmt(total_hours)} Std.)")
+
+        rows = []
+        rows.append(
+            {
+                "kpi": "Quartal max. 25 %",
+                "actual": self.percent_fmt(max_quarter),
+                "target": "<= 25,0 %",
+                "status": "OK" if max_quarter <= 25.0 else ("Warnung" if max_quarter <= 30.0 else "Kritisch"),
+                "detail": (
+                    "Kein Quartal überschreitet derzeit das Ziel."
+                    if max_quarter <= 25.0
+                    else f"{worst_quarter['label']} liegt bei {self.percent_fmt(max_quarter)} und überschreitet das Quartalsziel."
+                ),
+            }
+        )
+        rows.append(
+            {
+                "kpi": "Jahresbudget",
+                "actual": f"{self.money_fmt(breakdown['total_spent'])} ({self.percent_fmt(breakdown['spent_percent'])})",
+                "target": f"<= {self.money_fmt(annual_budget)}",
+                "status": "OK" if breakdown["spent_percent"] < 85.0 else ("Warnung" if breakdown["spent_percent"] < 100.0 else "Kritisch"),
+                "detail": (
+                    f"Restbudget: {self.money_fmt(max(remaining_budget, 0.0))}."
+                    if breakdown["spent_percent"] < 100.0
+                    else f"Budget überschritten um {self.money_fmt(abs(remaining_budget))}."
+                ),
+            }
+        )
+        rows.append(
+            {
+                "kpi": "Verbrauchstage",
+                "actual": f"{self.decimal_fmt(used_days)} / {self.decimal_fmt(annual_days_limit)} ({self.percent_fmt(used_days_percent)})",
+                "target": f"<= {self.decimal_fmt(annual_days_limit)} Tage",
+                "status": "OK" if used_days_percent < 80.0 else ("Warnung" if used_days_percent < 100.0 else "Kritisch"),
+                "detail": (
+                    f"Resttage: {self.decimal_fmt(max(remaining_days, 0.0))}."
+                    if used_days_percent < 100.0
+                    else f"Tage überschritten um {self.decimal_fmt(abs(remaining_days))}."
+                ),
+            }
+        )
+        rows.append(
+            {
+                "kpi": "Tagesgrenze",
+                "actual": f"{violations} Überschreitungen",
+                "target": f"0 über {self.fmt(self.hours_per_day_limit())} Std./Tag",
+                "status": "OK" if violations == 0 else ("Warnung" if violations <= 2 else "Kritisch"),
+                "detail": (
+                    "Keine Überschreitung der Tagesgrenze gefunden."
+                    if violations == 0
+                    else "Überschritten an: " + ", ".join(violation_dates[:3]) + (" ..." if len(violation_dates) > 3 else "")
+                ),
+            }
+        )
+        rows.append(
+            {
+                "kpi": "Stammdaten vollständig",
+                "actual": f"{completed}/{total} ({self.percent_fmt(completeness_percent)})",
+                "target": "100,0 %",
+                "status": "OK" if completeness_percent >= 100.0 else ("Warnung" if completeness_percent >= 80.0 else "Kritisch"),
+                "detail": (
+                    "Alle geprüften Stammdaten sind vorhanden."
+                    if not missing_fields
+                    else "Fehlt: " + ", ".join(missing_fields)
+                ),
+            }
+        )
+        return rows
+
+    def update_kpi_dashboard(self):
+        if not hasattr(self, "kpi_tree"):
+            return
+        for item in self.kpi_tree.get_children():
+            self.kpi_tree.delete(item)
+        tag_by_status = {"OK": "ok", "Warnung": "warn", "Kritisch": "crit"}
+        for row in self.kpi_rows():
+            self.kpi_tree.insert(
+                "",
+                "end",
+                values=(row["kpi"], row["actual"], row["target"], row["status"], row.get("detail", "")),
+                tags=(tag_by_status[row["status"]],),
+            )
+        self.kpi_tree.tag_configure("ok", background="#dcfce7")
+        self.kpi_tree.tag_configure("warn", background="#fef3c7")
+        self.kpi_tree.tag_configure("crit", background="#fee2e2")
+
+    def shade_color(self, color, factor):
+        value = color.lstrip("#")
+        rgb = [int(value[index:index + 2], 16) for index in (0, 2, 4)]
+        shaded = [max(0, min(255, round(channel * factor))) for channel in rgb]
+        return f"#{shaded[0]:02x}{shaded[1]:02x}{shaded[2]:02x}"
+
+    def update_quarter_budget_chart(self):
+        if not hasattr(self, "quarter_chart_canvas"):
+            return
+
+        breakdown = self.quarter_budget_breakdown()
+        canvas = self.quarter_chart_canvas
+        canvas.delete("all")
+
+        chart_items = []
+        colors_by_label = {
+            "Q1": "#3b82f6",
+            "Q2": "#14b8a6",
+            "Q3": "#f59e0b",
+            "Q4": "#ef4444",
+            "Restbudget": "#cbd5e1",
+            "Über Budget": "#7c3aed",
+        }
+        for quarter in breakdown["quarters"]:
+            if quarter["cost"] > 0:
+                chart_items.append((quarter["label"], quarter["cost"], colors_by_label[quarter["label"]], quarter["percent"]))
+        if breakdown["over_budget"] > 0:
+            if breakdown["remaining_budget"] > 0:
+                chart_items.append(("Restbudget", breakdown["remaining_budget"], colors_by_label["Restbudget"], breakdown["remaining_percent"]))
+            chart_items.append(("Über Budget", breakdown["over_budget"], colors_by_label["Über Budget"], breakdown["over_budget_percent"]))
+        else:
+            chart_items.append(("Restbudget", breakdown["remaining_budget"], colors_by_label["Restbudget"], breakdown["remaining_percent"]))
+
+        total_value = sum(item[1] for item in chart_items)
+        if total_value <= 0:
+            chart_items = [("Restbudget", 1.0, colors_by_label["Restbudget"], 100.0)]
+            total_value = 1.0
+
+        left, top, right, bottom = 24, 18, 224, 158
+        depth = 14
+        start = 90.0
+        for label, value, color, percent in chart_items:
+            extent = (value / total_value) * 360.0
+            canvas.create_arc(
+                left,
+                top + depth,
+                right,
+                bottom + depth,
+                start=start,
+                extent=-extent,
+                fill=self.shade_color(color, 0.72),
+                outline=self.shade_color(color, 0.62),
+            )
+            start -= extent
+
+        start = 90.0
+        for label, value, color, percent in chart_items:
+            extent = (value / total_value) * 360.0
+            canvas.create_arc(
+                left,
+                top,
+                right,
+                bottom,
+                start=start,
+                extent=-extent,
+                fill=color,
+                outline="#ffffff",
+                width=1,
+            )
+            if percent >= 4.0:
+                mid = start - (extent / 2.0)
+                radius_x = (right - left) * 0.34
+                radius_y = (bottom - top) * 0.28
+                x = ((left + right) / 2.0) + (math.cos(math.radians(mid)) * radius_x)
+                y = ((top + bottom) / 2.0) - (math.sin(math.radians(mid)) * radius_y)
+                canvas.create_text(
+                    x,
+                    y,
+                    text=f"{label}\n{self.percent_fmt(percent)}",
+                    font=("Segoe UI", 7, "bold"),
+                    fill="#111827",
+                    justify="center",
+                )
+            start -= extent
+
+        canvas.create_oval(left + 56, top + 42, right - 56, bottom - 12, fill="#ffffff", outline="")
+        canvas.create_text((left + right) / 2, top + 60, text="Verbraucht", font=("Segoe UI", 9, "bold"), fill="#1f2937")
+        center_text = f"{min(breakdown['spent_percent'], 999.9):.1f} %"
+        canvas.create_text((left + right) / 2, top + 88, text=center_text.replace(".", ","), font=("Segoe UI", 12, "bold"), fill="#111827")
+        canvas.create_text((left + right) / 2, top + 108, text=self.money_fmt(breakdown["total_spent"]), font=("Segoe UI", 8), fill="#4b5563")
+
+        legend_lines = ["Quartalsverbrauch vom Jahresbudget"]
+        for quarter in breakdown["quarters"]:
+            legend_lines.append(f"{quarter['label']}: {self.percent_fmt(quarter['percent'])} ({self.money_fmt(quarter['cost'])})")
+        legend_lines.append(f"Restbudget: {self.percent_fmt(breakdown['remaining_percent'])} ({self.money_fmt(breakdown['remaining_budget'])})")
+        if breakdown["over_budget"] > 0:
+            legend_lines.append(f"Über Budget: {self.percent_fmt(breakdown['over_budget_percent'])} ({self.money_fmt(breakdown['over_budget'])})")
+        self.quarter_chart_legend.configure(text="\n".join(legend_lines))
+        self.quarter_rest_label.configure(text=f"Restbudget aktuell: {self.money_fmt(breakdown['remaining_budget'])} ({self.percent_fmt(breakdown['remaining_percent'])})")
+        self.quarter_spent_label.configure(text=f"Verbraucht bisher: {self.money_fmt(breakdown['total_spent'])} ({self.percent_fmt(breakdown['spent_percent'])})")
+        alert = self.budget_alert_config(breakdown)
+        self.quarter_alert_label.configure(text=f"{alert['text']}: {alert['detail']}", bg=alert["bg"], fg=alert["fg"])
+        self.update_kpi_dashboard()
+
+    def selected_index(self, tree):
+        sel = tree.selection()
+        return None if not sel else tree.index(sel[0])
+
+    def refresh_people(self):
+        for tree in (self.rep_tree, self.ins_tree, self.dep_tree):
+            for item in tree.get_children():
+                tree.delete(item)
+        for p in self.data["replacement_people"]:
+            self.rep_tree.insert(
+                "",
+                "end",
+                values=(
+                    p.get("name", ""),
+                    p.get("street", ""),
+                    p.get("house_number", ""),
+                    p.get("postal_code", ""),
+                    p.get("city", ""),
+                    "Ja" if p.get("signature_data", "") else "Nein",
+                ),
+            )
+        for p in self.data["insured_people"]:
+            self.ins_tree.insert("", "end", values=(p.get("name", ""), p.get("street", ""), p.get("house_number", ""), p.get("postal_code", ""), p.get("city", "")))
+        for p in self.data["care_dependent_people"]:
+            self.dep_tree.insert(
+                "",
+                "end",
+                values=(
+                    p.get("name", ""),
+                    p.get("insurance_number", ""),
+                    p.get("health_insurance", ""),
+                    p.get("birth_date", ""),
+                    p.get("care_level", ""),
+                    p.get("street", ""),
+                    p.get("house_number", ""),
+                    p.get("postal_code", ""),
+                    p.get("city", ""),
+                    p.get("bank", ""),
+                    p.get("bic", ""),
+                    p.get("iban", ""),
+                ),
+            )
+        self.update_base_dropdowns()
+        self.update_rep_signature_status()
+
+    def open_selected_customer(self):
+        i = self.selected_index(self.dep_tree)
+        if i is None:
+            return
+        person = self.data["care_dependent_people"][i]
+        customer_id = self.ensure_customer_record(person.get("name", ""), person.get("insurance_number", ""))
+        self.switch_customer(customer_id)
+        self.status_var.set(f"Einzelabrechnung geöffnet: {self.current_customer_label()}")
+
+    def refresh_month(self):
+        for item in self.month_tree.get_children():
+            self.month_tree.delete(item)
+        month = self.month_var.get()
+        rows = self.current_months().get(month, [])
+        rows.sort(key=lambda x: datetime.strptime(x["date"], "%d.%m.%Y"))
+        used_cost = 0.0
+        used_day_fraction = 0.0
+        monthly_budget = self.monthly_budget_limit()
+        monthly_days = self.monthly_days_limit()
+        daily_hour_limit = self.hours_per_day_limit()
+        for r in rows:
+            total_hours = self.entry_total_hours(r)
+            total_cost = self.entry_total_cost(r)
+            used_cost += total_cost
+            used_day_fraction += total_hours / daily_hour_limit if daily_hour_limit else 0.0
+            remaining_budget = monthly_budget - used_cost
+            remaining_days = monthly_days - used_day_fraction
+            self.month_tree.insert(
+                "",
+                "end",
+                values=(
+                    r["date"],
+                    self.fmt(total_hours),
+                    self.fmt(total_cost),
+                    self.fmt(remaining_budget),
+                    self.fmt(remaining_days),
+                ),
+            )
+        self.refresh_summary()
+
+    def totals(self, month):
+        total = {"hours": 0.0, "cost": 0.0}
+        for row in self.current_months().get(month, []):
+            total["hours"] += self.entry_total_hours(row)
+            total["cost"] += self.entry_total_cost(row)
+        return total
+
+    def refresh_summary(self):
+        for item in self.summary_tree.get_children():
+            self.summary_tree.delete(item)
+        grand = {"hours": 0.0, "cost": 0.0}
+        monthly_budget = self.monthly_budget_limit()
+        monthly_days = self.monthly_days_limit()
+        daily_hour_limit = self.hours_per_day_limit()
+        for month in MONTHS.values():
+            t = self.totals(month)
+            for key in grand:
+                grand[key] += t[key]
+            remaining_budget = monthly_budget - t["cost"]
+            remaining_days = monthly_days - (t["hours"] / daily_hour_limit if daily_hour_limit else 0.0)
+            self.summary_tree.insert("", "end", values=(month, self.fmt(t["hours"]), self.fmt(t["cost"]), self.fmt(remaining_budget), self.fmt(remaining_days)))
+        self.summary_tree.insert("", "end", values=("Gesamt", self.fmt(grand["hours"]), self.fmt(grand["cost"]), self.fmt((monthly_budget * 12) - grand["cost"]), self.fmt(num(self.current_base().get("annual_days_limit", 56.0)) - (grand["hours"] / daily_hour_limit if daily_hour_limit else 0.0))), tags=("sum",))
+        self.summary_tree.tag_configure("sum", background="#eaf3ff")
+        self.update_quarter_budget_chart()
+
+    def add_rep(self):
+        d = Dialog(self, "Ersatzpflegeperson", [("name", "Name"), ("street", "Strasse"), ("house_number", "Hausnummer"), ("postal_code", "PLZ"), ("city", "Ort")])
+        self.wait_window(d)
+        if d.result:
+            d.result.setdefault("signature_name", "")
+            d.result.setdefault("signature_data", "")
+            self.data["replacement_people"].append(d.result)
+            self.refresh_people()
+
+    def edit_rep(self):
+        i = self.selected_index(self.rep_tree)
+        if i is None:
+            return
+        d = Dialog(self, "Ersatzpflegeperson", [("name", "Name"), ("street", "Strasse"), ("house_number", "Hausnummer"), ("postal_code", "PLZ"), ("city", "Ort")], self.data["replacement_people"][i])
+        self.wait_window(d)
+        if d.result:
+            d.result["signature_name"] = self.data["replacement_people"][i].get("signature_name", "")
+            d.result["signature_data"] = self.data["replacement_people"][i].get("signature_data", "")
+            self.data["replacement_people"][i] = d.result
+            self.refresh_people()
+
+    def del_rep(self):
+        i = self.selected_index(self.rep_tree)
+        if i is not None:
+            del self.data["replacement_people"][i]
+            self.refresh_people()
+
+    def update_rep_signature_status(self):
+        if not hasattr(self, "rep_signature_var"):
+            return
+        i = self.selected_index(self.rep_tree)
+        if i is None or i >= len(self.data.get("replacement_people", [])):
+            self.rep_signature_var.set("Keine Ersatzpflegekraft ausgewählt")
+            return
+        person = self.data["replacement_people"][i]
+        if person.get("signature_data", ""):
+            source_name = person.get("signature_name", "") or "Bild hinterlegt"
+            self.rep_signature_var.set(f"Unterschrift hinterlegt: {source_name}")
+        else:
+            self.rep_signature_var.set("Noch keine Unterschrift hinterlegt")
+
+    def set_rep_signature(self):
+        i = self.selected_index(self.rep_tree)
+        if i is None:
+            messagebox.showinfo("Unterschrift", "Bitte zuerst eine Ersatzpflegekraft auswählen.", parent=self)
+            return
+        path = filedialog.askopenfilename(
+            title="Unterschrift auswählen",
+            filetypes=[("Bilddateien", "*.png *.jpg *.jpeg"), ("PNG", "*.png"), ("JPEG", "*.jpg *.jpeg")],
+        )
+        if not path:
+            return
+        try:
+            with open(path, "rb") as image_file:
+                encoded = base64.b64encode(image_file.read()).decode("ascii")
+        except OSError as exc:
+            messagebox.showerror("Unterschrift", f"Die Bilddatei konnte nicht gelesen werden:\n{exc}", parent=self)
+            return
+        self.data["replacement_people"][i]["signature_name"] = Path(path).name
+        self.data["replacement_people"][i]["signature_data"] = encoded
+        self.refresh_people()
+        if self.current_file:
+            self.save_current_file_silently()
+        self.status_var.set(f"Unterschrift hinterlegt für {self.data['replacement_people'][i].get('name', '')}")
+
+    def clear_rep_signature(self):
+        i = self.selected_index(self.rep_tree)
+        if i is None:
+            messagebox.showinfo("Unterschrift", "Bitte zuerst eine Ersatzpflegekraft auswählen.", parent=self)
+            return
+        self.data["replacement_people"][i]["signature_name"] = ""
+        self.data["replacement_people"][i]["signature_data"] = ""
+        self.refresh_people()
+        if self.current_file:
+            self.save_current_file_silently()
+        self.status_var.set(f"Unterschrift entfernt für {self.data['replacement_people'][i].get('name', '')}")
+
+    def add_ins(self):
+        d = Dialog(self, "Pflegeperson", [("name", "Name"), ("street", "Strasse"), ("house_number", "Hausnummer"), ("postal_code", "PLZ"), ("city", "Ort")])
+        self.wait_window(d)
+        if d.result:
+            self.data["insured_people"].append(d.result)
+            self.refresh_people()
+
+    def edit_ins(self):
+        i = self.selected_index(self.ins_tree)
+        if i is None:
+            return
+        d = Dialog(self, "Pflegeperson", [("name", "Name"), ("street", "Strasse"), ("house_number", "Hausnummer"), ("postal_code", "PLZ"), ("city", "Ort")], self.data["insured_people"][i])
+        self.wait_window(d)
+        if d.result:
+            self.data["insured_people"][i] = d.result
+            self.refresh_people()
+
+    def del_ins(self):
+        i = self.selected_index(self.ins_tree)
+        if i is not None:
+            del self.data["insured_people"][i]
+            self.refresh_people()
+
+    def add_dep(self):
+        d = CareDependentDialog(self)
+        self.wait_window(d)
+        if d.result:
+            self.data["care_dependent_people"].append(d.result)
+            cid = self.ensure_customer_record(d.result.get("name", ""), d.result.get("insurance_number", ""))
+            self.data["current_customer_id"] = cid
+            self.sync_root_snapshots()
+            self.refresh_people()
+            self.load_customer_into_form()
+            self.refresh_month()
+            self.refresh_summary()
+
+    def edit_dep(self):
+        i = self.selected_index(self.dep_tree)
+        if i is None:
+            return
+        old_person = deepcopy(self.data["care_dependent_people"][i])
+        d = CareDependentDialog(self, self.data["care_dependent_people"][i])
+        self.wait_window(d)
+        if d.result:
+            self.data["care_dependent_people"][i] = d.result
+            old_id = customer_key(old_person.get("name", ""), old_person.get("insurance_number", ""))
+            new_id = customer_key(d.result.get("name", ""), d.result.get("insurance_number", ""))
+            if old_id in self.data["customers"]:
+                record = self.data["customers"].pop(old_id)
+                record["base"]["insured_person"] = d.result.get("name", "")
+                record["base"]["insurance_number"] = d.result.get("insurance_number", "")
+                self.data["customers"][new_id] = record
+                if self.data.get("current_customer_id") == old_id:
+                    self.data["current_customer_id"] = new_id
+            else:
+                self.ensure_customer_record(d.result.get("name", ""), d.result.get("insurance_number", ""))
+            self.sync_root_snapshots()
+            self.refresh_people()
+            self.load_customer_into_form()
+            self.refresh_month()
+            self.refresh_summary()
+
+    def del_dep(self):
+        i = self.selected_index(self.dep_tree)
+        if i is not None:
+            person = self.data["care_dependent_people"][i]
+            cid = customer_key(person.get("name", ""), person.get("insurance_number", ""))
+            del self.data["care_dependent_people"][i]
+            if cid in self.data["customers"]:
+                del self.data["customers"][cid]
+            if not self.data["customers"]:
+                fallback_id = self.ensure_customer_record("", "")
+                self.data["current_customer_id"] = fallback_id
+            elif self.data.get("current_customer_id") == cid:
+                self.data["current_customer_id"] = next(iter(self.data["customers"]))
+            self.sync_root_snapshots()
+            self.refresh_people()
+            self.load_customer_into_form()
+            self.refresh_month()
+            self.refresh_summary()
+
+    def build_base_tab(self):
+        labels = {
+            "year": "Abrechnungsjahr",
+            "insured_person": "Pflegebedürftige Person",
+            "insurance_number": "Versichertennummer",
+            "care_person": "Pflegeperson",
+            "replacement_person": "Ersatzpflegekraft",
+            "reason": "Grund der Abwesenheit",
+            "relationship": "Beziehung zum Versicherten",
+            "residence": "Wohnort",
+            "home_care_last_6_months": "Pflege in häuslicher Umgebung in den letzten 6 Monaten",
+            "short_term_care_transfer": "Übertrag aus Kurzzeitpflege in EUR (vivida BKK)",
+        }
+        self.base_fields = {}
+        for row, key in enumerate(labels):
+            ttk.Label(self.tab_base, text=labels[key]).grid(row=row, column=0, sticky="w", pady=6, padx=(0, 10))
+            if key in {"insured_person", "care_person", "replacement_person"}:
+                field = ttk.Combobox(self.tab_base, textvariable=self.base_vars[key], state="readonly", width=47)
+                field.bind("<<ComboboxSelected>>", lambda _event, selected_key=key: self.on_person_selection(selected_key))
+            elif key == "reason":
+                field = ttk.Combobox(self.tab_base, textvariable=self.base_vars[key], state="readonly", width=47)
+            elif key == "relationship":
+                field = ttk.Combobox(self.tab_base, textvariable=self.base_vars[key], state="readonly", width=47)
+            elif key == "residence":
+                field = ttk.Combobox(self.tab_base, textvariable=self.base_vars[key], state="readonly", width=47)
+            elif key == "home_care_last_6_months":
+                field = ttk.Combobox(self.tab_base, textvariable=self.base_vars[key], state="readonly", width=47)
+            elif key == "insurance_number":
+                field = ttk.Entry(self.tab_base, textvariable=self.base_vars[key], width=50, state="readonly")
+            else:
+                field = ttk.Entry(self.tab_base, textvariable=self.base_vars[key], width=50)
+            field.grid(row=row, column=1, sticky="ew", pady=6)
+            self.base_fields[key] = field
+
+        self.hourly_wage_label = ttk.Label(self.tab_base, text="")
+        self.hourly_wage_label.grid(row=len(labels), column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.annual_budget_label = ttk.Label(self.tab_base, text="")
+        self.annual_budget_label.grid(row=len(labels) + 1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.limits_label = ttk.Label(self.tab_base, text="")
+        self.limits_label.grid(row=len(labels) + 2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.monthly_breakdown_label = ttk.Label(self.tab_base, text="", justify="left")
+        self.monthly_breakdown_label.grid(row=len(labels) + 3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.customer_hint_label = ttk.Label(
+            self.tab_base,
+            text="Jede Pflegebedürftige Person wird als eigener Kunde mit eigener Einzelabrechnung geführt.",
+            justify="left",
+        )
+        self.customer_hint_label.grid(row=len(labels) + 4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.retention_status_label = ttk.Label(self.tab_base, text="", justify="left", wraplength=980)
+        self.retention_status_label.grid(row=len(labels) + 5, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        action_bar = ttk.Frame(self.tab_base)
+        action_bar.grid(row=len(labels) + 6, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        action_bar.columnconfigure(1, weight=1)
+        ttk.Button(action_bar, text="Antrag ausfüllen", command=self.open_application_form).grid(row=0, column=0, sticky="w")
+        ttk.Checkbutton(action_bar, text="Antrag genehmigt", variable=self.application_approved_var, command=self.toggle_application_approved).grid(
+            row=0, column=1, sticky="w", padx=(12, 0)
+        )
+        ttk.Button(action_bar, text="Löschfrist festlegen", command=self.open_retention_dialog).grid(row=0, column=2, sticky="e", padx=(12, 0))
+        ttk.Button(action_bar, text="Stundenlohn ändern", command=self.open_settings).grid(row=0, column=3, sticky="e", padx=(12, 0))
+        self.quarter_chart_title = ttk.Label(self.tab_base, text="Budgetverbrauch pro Quartal", font=("Segoe UI", 10, "bold"))
+        ttk.Button(self.tab_base, text="Änderungen übernehmen", command=self.apply_base).grid(
+            row=len(labels) + 7, column=1, sticky="e", pady=(12, 0)
+        )
+        self.quarter_chart_title.grid(row=len(labels) + 8, column=0, columnspan=2, sticky="w", pady=(16, 6))
+        quarter_frame = ttk.Frame(self.tab_base)
+        quarter_frame.grid(row=len(labels) + 9, column=0, columnspan=2, sticky="ew")
+        quarter_frame.columnconfigure(1, weight=1)
+        self.quarter_chart_canvas = tk.Canvas(quarter_frame, width=250, height=190, bg="#f8fafc", highlightthickness=0)
+        self.quarter_chart_canvas.grid(row=0, column=0, sticky="w")
+        quarter_info = ttk.Frame(quarter_frame)
+        quarter_info.grid(row=0, column=1, sticky="nsew", padx=(16, 0))
+        quarter_info.columnconfigure(0, weight=1)
+        self.quarter_rest_label = ttk.Label(quarter_info, text="", font=("Segoe UI", 10, "bold"))
+        self.quarter_rest_label.grid(row=0, column=0, sticky="w")
+        self.quarter_spent_label = ttk.Label(quarter_info, text="", font=("Segoe UI", 10, "bold"))
+        self.quarter_spent_label.grid(row=1, column=0, sticky="w", pady=(4, 0))
+        self.quarter_alert_label = tk.Label(quarter_info, text="", anchor="w", justify="left", padx=10, pady=8)
+        self.quarter_alert_label.grid(row=2, column=0, sticky="ew", pady=(10, 10))
+        self.quarter_chart_legend = ttk.Label(quarter_info, text="", justify="left")
+        self.quarter_chart_legend.grid(row=3, column=0, sticky="nw")
+        self.tab_base.columnconfigure(1, weight=1)
+
+    def update_base_dropdowns(self):
+        self.base_fields["insured_person"]["values"] = option_values(
+            self.base_vars["insured_person"].get(),
+            [person.get("name", "") for person in self.data["care_dependent_people"] if person.get("name", "")],
+        )
+        self.base_fields["care_person"]["values"] = option_values(
+            self.base_vars["care_person"].get(),
+            [person.get("name", "") for person in self.data["insured_people"] if person.get("name", "")],
+        )
+        self.base_fields["replacement_person"]["values"] = option_values(
+            self.base_vars["replacement_person"].get(),
+            [person.get("name", "") for person in self.data["replacement_people"] if person.get("name", "")],
+        )
+
+    def update_base_lists(self):
+        self.update_base_dropdowns()
+        self.base_fields["reason"]["values"] = option_values(self.base_vars["reason"].get(), REASON_OPTIONS)
+        self.base_fields["relationship"]["values"] = option_values(self.base_vars["relationship"].get(), RELATIONSHIP_OPTIONS)
+        self.base_fields["residence"]["values"] = option_values(self.base_vars["residence"].get(), RESIDENCE_OPTIONS)
+        self.base_fields["home_care_last_6_months"]["values"] = option_values(self.base_vars["home_care_last_6_months"].get(), YES_NO_OPTIONS)
+
+    def lookup_insurance_number(self, name):
+        selected_name = (name or "").strip()
+        if not selected_name:
+            return ""
+        for person in self.data["care_dependent_people"]:
+            if person.get("name", "").strip() == selected_name:
+                return person.get("insurance_number", "")
+        return ""
+
+    def on_person_selection(self, selected_key):
+        if selected_key == "insured_person":
+            selected_name = self.base_vars["insured_person"].get()
+            insurance_number = self.lookup_insurance_number(selected_name)
+            self.base_vars["insurance_number"].set(insurance_number)
+            self.switch_customer(self.ensure_customer_record(selected_name, insurance_number))
+        elif selected_key == "care_person":
+            insurance_number = self.lookup_insurance_number(self.base_vars["care_person"].get())
+            if insurance_number:
+                self.base_vars["insurance_number"].set(insurance_number)
+
+    def update_hourly_wage_label(self):
+        current_base = self.current_base()
+        hourly_wage = current_base.get("hourly_wage", 0)
+        annual_budget = current_base.get("annual_budget", 3539.0)
+        annual_days_limit = current_base.get("annual_days_limit", 56.0)
+        hourly_limit = current_base.get("hourly_limit", 8.0)
+
+        monthly_budget = annual_budget / 12 if annual_budget else 0
+        monthly_hours = monthly_budget / hourly_wage if hourly_wage else 0
+        monthly_days_from_limit = annual_days_limit / 12 if annual_days_limit else 0
+        monthly_days_from_budget = monthly_hours / hourly_limit if hourly_limit else 0
+
+        self.hourly_wage_label.configure(text=f"Stundenlohn: {self.fmt(hourly_wage)} EUR")
+        self.annual_budget_label.configure(text=f"Jahresbudget Verhinderungspflege: {self.fmt(annual_budget)} EUR")
+        self.limits_label.configure(
+            text=f"Zeitliche Grenzen: {self.fmt(annual_days_limit)} Tage pro Kalenderjahr, {self.fmt(hourly_limit)} Stunden pro Tag für stundenweise Pflege"
+        )
+        self.monthly_breakdown_label.configure(
+            text=(
+                f"Monatliche Aufteilung: {self.fmt(monthly_budget)} EUR pro Monat, "
+                f"{self.fmt(monthly_hours)} Stunden pro Monat, "
+                f"{self.fmt(monthly_days_from_limit)} Tage pro Monat nach Zeitlimit, "
+                f"{self.fmt(monthly_days_from_budget)} Tage pro Monat nach Budget"
+            )
+        )
+        self.update_quarter_budget_chart()
+
+    def load(self, data, prompt_customer=False):
+        self.data = normalize_data(data)
+        self.load_customer_into_form()
+        self.refresh_people()
+        self.refresh_month()
+        self.refresh_summary()
+        self.status_var.set(self.data["meta"].get("source", "Bereit") or "Bereit")
+        due = self.due_customers()
+        if due:
+            self.status_var.set(f"Achtung: {len(due)} Kunde(n) sind löschreif")
+        if prompt_customer:
+            self.open_customer_selection_dialog(force=True)
+
+    def apply_base(self):
+        current_base = self.current_base()
+        current_wage = current_base.get("hourly_wage", num(self.base_vars["hourly_wage"].get()))
+        current_budget = current_base.get("annual_budget", 3539.0)
+        current_days_limit = current_base.get("annual_days_limit", 56.0)
+        current_hourly_limit = current_base.get("hourly_limit", 8.0)
+        insurance_number = self.base_vars["insurance_number"].get().strip() or self.lookup_insurance_number(self.base_vars["insured_person"].get())
+        updated_base = {
+            "year": int(num(self.base_vars["year"].get()) or datetime.now().year),
+            "insured_person": self.base_vars["insured_person"].get().strip(),
+            "insurance_number": insurance_number,
+            "care_person": self.base_vars["care_person"].get().strip(),
+            "replacement_person": self.base_vars["replacement_person"].get().strip(),
+            "reason": self.base_vars["reason"].get().strip(),
+            "relationship": self.base_vars["relationship"].get().strip(),
+            "residence": self.base_vars["residence"].get().strip(),
+            "home_care_last_6_months": self.base_vars["home_care_last_6_months"].get().strip(),
+            "short_term_care_transfer": num(self.base_vars["short_term_care_transfer"].get()),
+            "annual_budget": current_budget,
+            "annual_days_limit": current_days_limit,
+            "hourly_limit": current_hourly_limit,
+            "hourly_wage": current_wage,
+            "application_approved": self.application_approved_var.get(),
+            "retention_until": current_base.get("retention_until", ""),
+            "retention_note": current_base.get("retention_note", ""),
+        }
+        customer_id = self.ensure_customer_record(updated_base["insured_person"], updated_base["insurance_number"])
+        target_months = self.data["customers"][customer_id]["months"]
+        self.data["customers"][customer_id]["base"] = updated_base
+        self.data["customers"][customer_id]["months"] = target_months
+        self.data["current_customer_id"] = customer_id
+        self.sync_root_snapshots()
+        self.base_vars["insurance_number"].set(updated_base["insurance_number"])
+        self.base_vars["hourly_wage"].set(self.fmt(current_wage))
+        self.update_base_lists()
+        self.update_hourly_wage_label()
+        self.update_customer_labels()
+        self.refresh_summary()
+        self.status_var.set("Stammdaten aktualisiert")
+
+    def toggle_application_approved(self):
+        self.current_base()["application_approved"] = self.application_approved_var.get()
+        self.sync_root_snapshots()
+        if self.current_file:
+            self.save_current_file_silently()
+        self.status_var.set("Antragsstatus aktualisiert")
+
+    def open_settings(self):
+        current_base = self.current_base()
+        dialog = SettingsDialog(
+            self,
+            {
+                "hourly_wage": self.base_vars["hourly_wage"].get() or self.fmt(current_base.get("hourly_wage", 0)),
+                "annual_budget": self.fmt(current_base.get("annual_budget", 3539.0)),
+                "annual_days_limit": self.fmt(current_base.get("annual_days_limit", 56.0)),
+                "hourly_limit": self.fmt(current_base.get("hourly_limit", 8.0)),
+            },
+        )
+        self.wait_window(dialog)
+        if dialog.result:
+            wage = dialog.result["hourly_wage"]
+            budget = dialog.result["annual_budget"] or 3539.0
+            days_limit = dialog.result["annual_days_limit"] or 56.0
+            hourly_limit = dialog.result["hourly_limit"] or 8.0
+            current_base["hourly_wage"] = wage
+            current_base["annual_budget"] = budget
+            current_base["annual_days_limit"] = days_limit
+            current_base["hourly_limit"] = hourly_limit
+            self.sync_root_snapshots()
+            self.base_vars["hourly_wage"].set(self.fmt(wage))
+            self.update_hourly_wage_label()
+            self.status_var.set("Einstellungen aktualisiert")
+
+    def add_month_row(self):
+        self.apply_base()
+        d = CompactEntryDialog(self, self.current_base()["hourly_wage"], {})
+        self.wait_window(d)
+        if d.result:
+            self.current_months()[self.month_var.get()].append(d.result)
+            self.sync_root_snapshots()
+            self.refresh_month()
+
+    def edit_month_row(self):
+        i = self.selected_index(self.month_tree)
+        if i is None:
+            return
+        self.apply_base()
+        rows = self.current_months()[self.month_var.get()]
+        d = CompactEntryDialog(self, self.current_base()["hourly_wage"], rows[i])
+        self.wait_window(d)
+        if d.result:
+            rows[i] = d.result
+            self.sync_root_snapshots()
+            self.refresh_month()
+
+    def del_month_row(self):
+        i = self.selected_index(self.month_tree)
+        if i is not None:
+            del self.current_months()[self.month_var.get()][i]
+            self.sync_root_snapshots()
+            self.refresh_month()
+
+    def new_file(self):
+        self.current_file = ""
+        self.load(new_data())
+        self.update_privacy_status_label()
+
+    def import_excel(self, prompt_customer=False):
+        path = filedialog.askopenfilename(title="Excel-Datei wählen", filetypes=[("Excel", "*.xlsm *.xlsx"), ("Alle Dateien", "*.*")])
+        if not path:
+            return
+        try:
+            self.load(import_workbook(path), prompt_customer=prompt_customer)
+            self.current_file = ""
+            self.status_var.set(f"Importiert: {path}")
+        except Exception as exc:
+            messagebox.showerror("Importfehler", str(exc))
+
+    def open_json(self, prompt_customer=False):
+        path = filedialog.askopenfilename(
+            title="Geschützte Projektdatei öffnen",
+            initialdir=str(self.secure_projects_directory()),
+            filetypes=[("Geschützte Projektdateien", "*.vhp")],
+        )
+        if not path:
+            return
+        try:
+            self.load_json_path(path, prompt_customer=prompt_customer)
+        except Exception as exc:
+            messagebox.showerror("Projekt öffnen", str(exc), parent=self)
+
+    def save_json(self):
+        self.apply_base()
+        current_target = Path(self.current_file) if self.current_file else None
+        if current_target and current_target.suffix.lower() == ".vhp":
+            path = current_target
+        else:
+            path = filedialog.asksaveasfilename(
+                title="Geschützte Projektdatei speichern",
+                initialdir=str(self.secure_projects_directory()),
+                initialfile=self.protected_project_suggestion().name,
+                defaultextension=".vhp",
+                filetypes=[("Geschützte Projektdateien", "*.vhp")],
+            )
+        if not path:
+            return
+        target = Path(path)
+        if target.suffix.lower() != ".vhp":
+            target = target.with_suffix(".vhp")
+        self.write_project_file(target, self.data)
+        self.current_file = str(target)
+        self.update_privacy_status_label()
+        self.status_var.set("Geschützte Projektdatei gespeichert")
+
+    def save_secure_project(self):
+        self.apply_base()
+        path = filedialog.asksaveasfilename(
+            title="Geschützte Projektdatei speichern",
+            initialdir=str(self.secure_projects_directory()),
+            initialfile=self.protected_project_suggestion().name,
+            defaultextension=".vhp",
+            filetypes=[("Geschützte Projektdateien", "*.vhp")],
+        )
+        if not path:
+            return
+        target = Path(path)
+        if target.suffix.lower() != ".vhp":
+            target = target.with_suffix(".vhp")
+        self.write_project_file(target, self.data)
+        self.current_file = str(target)
+        self.update_privacy_status_label()
+        self.status_var.set("Geschützte Projektdatei gespeichert")
+
+    def export_current_customer(self):
+        self.apply_base()
+        current_base = self.current_base()
+        suggested_name = self.protected_project_suggestion(current_base).name
+        path = filedialog.asksaveasfilename(
+            title="Aktuellen Kunden exportieren",
+            initialdir=str(self.secure_projects_directory()),
+            initialfile=suggested_name,
+            defaultextension=".vhp",
+            filetypes=[("Geschützte Projektdateien", "*.vhp")],
+        )
+        if not path:
+            return
+        export_data = self.data_protection_export()
+        target = Path(path)
+        if target.suffix.lower() != ".vhp":
+            target = target.with_suffix(".vhp")
+        self.write_project_file(target, export_data)
+        self.status_var.set("Kunde exportiert")
+
+    def delete_current_customer(self):
+        self.apply_base()
+        current_base = self.current_base()
+        customer_id = self.current_customer_id()
+        label = self.current_customer_label()
+        if not messagebox.askyesno(
+            "Kunde löschen",
+            (
+                f"Soll der Kunde '{label}' wirklich gelöscht werden?\n\n"
+                "Es werden Monatsdaten und die zugehörige pflegebedürftige Person entfernt."
+            ),
+            parent=self,
+        ):
+            return
+
+        dependent_key = customer_key(current_base.get("insured_person", ""), current_base.get("insurance_number", ""))
+        self.data["care_dependent_people"] = [
+            person
+            for person in self.data.get("care_dependent_people", [])
+            if customer_key(person.get("name", ""), person.get("insurance_number", "")) != dependent_key
+        ]
+        if customer_id in self.data.get("customers", {}):
+            del self.data["customers"][customer_id]
+
+        if self.data["customers"]:
+            self.data["current_customer_id"] = next(iter(self.data["customers"]))
+            current = self.current_customer_record()
+            self.data["base"] = deepcopy(current["base"])
+            self.data["months"] = deepcopy(current["months"])
+            if self.current_file:
+                self.save_current_file_silently()
+            self.load(self.data)
+            self.status_var.set(f"Kunde gelöscht: {label}")
+            return
+
+        file_to_delete = Path(self.current_file) if self.current_file else None
+        self.current_file = ""
+        self.load(new_data())
+        if file_to_delete and file_to_delete.exists() and messagebox.askyesno(
+            "Projektdatei löschen",
+            "Die Projektdatei enthält keine Kunden mehr. Soll die Datei jetzt ebenfalls gelöscht werden?",
+            parent=self,
+        ):
+            try:
+                file_to_delete.unlink()
+                self.status_var.set(f"Kunde und Datei gelöscht: {file_to_delete.name}")
+            except OSError as exc:
+                messagebox.showerror("Projektdatei löschen", f"Die Datei konnte nicht gelöscht werden:\n{exc}", parent=self)
+                self.status_var.set(f"Kunde gelöscht, Datei blieb erhalten: {file_to_delete.name}")
+        else:
+            self.status_var.set(f"Kunde gelöscht: {label}")
+
+    def export_csv(self):
+        self.apply_base()
+        current_base = self.current_base()
+        suggested_name = f"abrechnung_{safe_filename_part(current_base.get('insured_person', ''))}_{int(num(current_base.get('year', datetime.now().year)))}.csv"
+        path = filedialog.asksaveasfilename(title="CSV exportieren", defaultextension=".csv", initialfile=suggested_name, filetypes=[("CSV", "*.csv")])
+        if not path:
+            return
+        with open(path, "w", encoding="utf-8-sig", newline="") as f:
+            w = writer(f, delimiter=";")
+            w.writerow(["Pflegebedürftige Person", current_base.get("insured_person", "")])
+            w.writerow(["Versichertennummer", current_base.get("insurance_number", "")])
+            w.writerow(["Abrechnungsjahr", current_base.get("year", "")])
+            w.writerow([])
+            w.writerow(["Monat", "Stunden", "Kosten EUR", "Rest Monatsbudget EUR", "Rest Tage"])
+            monthly_budget = self.monthly_budget_limit()
+            monthly_days = self.monthly_days_limit()
+            daily_hour_limit = self.hours_per_day_limit()
+            for month in MONTHS.values():
+                t = self.totals(month)
+                remaining_budget = monthly_budget - t["cost"]
+                remaining_days = monthly_days - (t["hours"] / daily_hour_limit if daily_hour_limit else 0.0)
+                w.writerow([month, self.fmt(t["hours"]), self.fmt(t["cost"]), self.fmt(remaining_budget), self.fmt(remaining_days)])
+        self.status_var.set("CSV exportiert")
+
+    def save_vivida_application_pdf(self, form_data):
+        styles = self.build_pdf_styles()
+        content_width = A4[0] - (40 * mm)
+
+        story = [
+            self.pdf_paragraph("vivida BKK", styles["meta"]),
+            self.pdf_paragraph("78044 Villingen-Schwenningen", styles["meta"]),
+            Spacer(1, 2 * mm),
+            self.pdf_paragraph("Antrag auf Verhinderungspflege", styles["title"]),
+            self.pdf_paragraph(f"Pflegebedürftige Person: {form_data['insured_person']}", styles["subtitle"]),
+            Spacer(1, 2 * mm),
+            self.form_table(
+                [
+                    ("Name, Vorname", form_data["insured_person"]),
+                    ("Versichertennummer", form_data["insurance_number"]),
+                    ("Geburtsdatum", form_data["birth_date"]),
+                    ("Anschrift", form_data["dependent_address"]),
+                ],
+                content_width,
+                styles,
+            ),
+            Spacer(1, 2 * mm),
+            self.form_table(
+                [
+                    ("Grund der Verhinderung", form_data["reason_text"]),
+                    ("Art der Verhinderungspflege", form_data["care_type"]),
+                    ("Zeitraum", f"{form_data['period_from']} bis {form_data['period_to']}"),
+                    ("Pflege in häuslicher Umgebung in den letzten 6 Monaten", form_data["home_care_last_6_months"]),
+                    ("Übertrag aus Kurzzeitpflege", self.money_fmt(form_data["short_term_care_transfer"])),
+                ],
+                content_width,
+                styles,
+            ),
+            Spacer(1, 2 * mm),
+            self.form_table(
+                [
+                    ("Bisherige Pflegeperson", form_data["care_person"]),
+                    ("Anschrift Pflegeperson", form_data["care_person_address"]),
+                    ("Ersatzpflegeperson", form_data["replacement_person"]),
+                    ("Anschrift Ersatzpflegeperson", form_data["replacement_person_address"]),
+                    ("Bis zum 2. Grad verwandt / verschwägert", form_data["relationship_relative"]),
+                    ("Häusliche Gemeinschaft", form_data["shared_household"]),
+                ],
+                content_width,
+                styles,
+            ),
+            Spacer(1, 2 * mm),
+            self.form_table(
+                [
+                    ("Form der Leistung", "Die Pflege wird durch eine Privatperson erbracht."),
+                    ("Stunden gesamt", form_data["total_hours"]),
+                    ("Voraussichtliche Kosten laut aktuellem Stundenlohn", self.money_fmt(form_data["total_cost"])),
+                ],
+                content_width,
+                styles,
+            ),
+            Spacer(1, 4 * mm),
+            self.pdf_paragraph(
+                "Datum / Unterschrift der pflegebedürftigen Person oder des Bevollmächtigten: _________________________________",
+                styles["cell_bold"],
+            ),
+            Spacer(1, 2 * mm),
+            self.pdf_paragraph(
+                "Die PDF wurde auf Basis des offiziellen vivida-BKK-Formulars vorbereitet und enthält die im Programm gepflegten Daten.",
+                styles["cell"],
+            ),
+        ]
+
+        filename = f"antrag_verhinderungspflege_vivida_bkk_{safe_filename_part(form_data['insured_person'])}_{safe_filename_part(self.month_var.get())}.pdf"
+        return self.save_pdf_document(self.pdf_path(filename), story)
+
+    def save_novitas_application_pdf(self, form_data):
+        styles = self.build_pdf_styles()
+        content_width = A4[0] - (40 * mm)
+
+        story = [
+            self.pdf_paragraph("novitas bkk", styles["meta"]),
+            self.pdf_paragraph("47050 Duisburg", styles["meta"]),
+            Spacer(1, 2 * mm),
+            self.pdf_paragraph("Antrag auf Leistungen der Verhinderungspflege", styles["title"]),
+            self.pdf_paragraph(f"Pflegebedürftige Person: {form_data['insured_person']}", styles["subtitle"]),
+            Spacer(1, 2 * mm),
+            self.form_table(
+                [
+                    ("Name, Vorname", form_data["insured_person"]),
+                    ("Versichertennummer", form_data["insurance_number"]),
+                    ("Beantragte Form", form_data["care_type"]),
+                    ("Zeitraum", f"{form_data['period_from']} bis {form_data['period_to']}"),
+                    ("Grund", form_data["reason_text"]),
+                ],
+                content_width,
+                styles,
+            ),
+            Spacer(1, 2 * mm),
+            self.form_table(
+                [
+                    ("Verhinderte Pflegeperson", form_data["care_person"]),
+                    ("Anschrift Pflegeperson", form_data["care_person_address"]),
+                    ("Ersatzpflegeperson", form_data["replacement_person"]),
+                    ("Anschrift Ersatzpflegeperson", form_data["replacement_person_address"]),
+                    ("Bis zum 2. Grad verwandt / verschwägert", form_data["relationship_relative"]),
+                    ("Gemeinsamer Haushalt", form_data["shared_household"]),
+                ],
+                content_width,
+                styles,
+            ),
+            Spacer(1, 2 * mm),
+            self.form_table(
+                [
+                    ("Stunden gesamt", form_data["total_hours"]),
+                    ("Voraussichtliche Kosten laut aktuellem Stundenlohn", self.money_fmt(form_data["total_cost"])),
+                ],
+                content_width,
+                styles,
+            ),
+            Spacer(1, 4 * mm),
+            self.pdf_paragraph(
+                "Ort, Datum / Unterschrift des Pflegebedürftigen: _________________________________________________",
+                styles["cell_bold"],
+            ),
+            Spacer(1, 2 * mm),
+            self.pdf_paragraph(
+                "Die PDF wurde auf Basis des offiziellen Novitas-BKK-Antrags vorbereitet und enthält die im Programm gepflegten Daten.",
+                styles["cell"],
+            ),
+        ]
+
+        filename = f"antrag_verhinderungspflege_novitas_bkk_{safe_filename_part(form_data['insured_person'])}_{safe_filename_part(self.month_var.get())}.pdf"
+        return self.save_pdf_document(self.pdf_path(filename), story)
+
+    def save_generic_application_pdf(self, insurer_label, form_data):
+        styles = self.build_pdf_styles()
+        content_width = A4[0] - (40 * mm)
+
+        story = [
+            self.pdf_paragraph(insurer_label, styles["meta"]),
+            Spacer(1, 2 * mm),
+            self.pdf_paragraph("Antrag auf Verhinderungspflege", styles["title"]),
+            self.pdf_paragraph(f"Pflegebedürftige Person: {form_data['insured_person']}", styles["subtitle"]),
+            Spacer(1, 2 * mm),
+            self.form_table(
+                [
+                    ("Name, Vorname", form_data["insured_person"]),
+                    ("Versichertennummer", form_data["insurance_number"]),
+                    ("Pflegeperson", form_data["care_person"]),
+                    ("Anschrift Pflegeperson", form_data["care_person_address"]),
+                    ("Ersatzpflegeperson", form_data["replacement_person"]),
+                    ("Anschrift Ersatzpflegeperson", form_data["replacement_person_address"]),
+                ],
+                content_width,
+                styles,
+            ),
+            Spacer(1, 2 * mm),
+            self.form_table(
+                [
+                    ("Grund der Verhinderung", form_data["reason_text"]),
+                    ("Art der Verhinderungspflege", form_data["care_type"]),
+                    ("Zeitraum", f"{form_data['period_from']} bis {form_data['period_to']}"),
+                    ("Bis zum 2. Grad verwandt / verschwägert", form_data["relationship_relative"]),
+                    ("Gemeinsamer Haushalt", form_data["shared_household"]),
+                    ("Stunden gesamt", form_data["total_hours"]),
+                    ("Kosten gesamt in EUR", self.money_fmt(form_data["total_cost"])),
+                ],
+                content_width,
+                styles,
+            ),
+            Spacer(1, 4 * mm),
+            self.pdf_paragraph(
+                "Ort, Datum / Unterschrift des Pflegebedürftigen oder Bevollmächtigten: _________________________________",
+                styles["cell_bold"],
+            ),
+            Spacer(1, 2 * mm),
+            self.pdf_paragraph(
+                "Die PDF wurde als allgemeiner Antragsvordruck für die gewählte Krankenkasse auf Basis der im Programm gepflegten Daten erstellt.",
+                styles["cell"],
+            ),
+        ]
+        filename = f"antrag_verhinderungspflege_{safe_filename_part(insurer_label)}_{safe_filename_part(form_data['insured_person'])}_{safe_filename_part(self.month_var.get())}.pdf"
+        return self.save_pdf_document(self.pdf_path(filename), story)
+
+    def print_vivida_application(self):
+        context = self.application_context("vivida BKK")
+        if context.get("missing"):
+            self.show_application_missing("vivida BKK", context["missing"])
+            return
+        pdf_path = self.save_vivida_application_pdf(self.build_application_form_defaults("vivida BKK", context))
+        self.open_pdf_file(pdf_path)
+
+    def print_novitas_application(self):
+        context = self.application_context("Novitas BKK")
+        if context.get("missing"):
+            self.show_application_missing("Novitas BKK", context["missing"])
+            return
+        pdf_path = self.save_novitas_application_pdf(self.build_application_form_defaults("Novitas BKK", context))
+        self.open_pdf_file(pdf_path)
+
+    def print_month(self):
+        self.apply_base()
+        month = self.month_var.get()
+        current_base = self.current_base()
+        month_number = self.month_number(month)
+        year = int(num(current_base.get("year", datetime.now().year)) or datetime.now().year)
+        days_in_month = calendar.monthrange(year, month_number)[1]
+        aggregated = self.aggregate_month_entries(month)
+        replacement = self.lookup_person_record("replacement_people", current_base.get("replacement_person", ""))
+        care_person = self.lookup_person_record("insured_people", current_base.get("care_person", ""))
+        dependent = self.lookup_care_dependent_record(current_base.get("insured_person", ""), current_base.get("insurance_number", ""))
+
+        totals = {
+            "budget_hours": 0.0,
+            "budget_cost": 0.0,
+            "extra_hours": 0.0,
+            "extra_cost": 0.0,
+            "absence_hours": 0.0,
+        }
+        styles = self.build_pdf_styles()
+        rows = []
+        for day in range(1, days_in_month + 1):
+            date_obj = datetime(year, month_number, day)
+            key = date_obj.strftime("%Y-%m-%d")
+            item = aggregated.get(
+                key,
+                {
+                    "budget_hours": 0.0,
+                    "budget_cost": 0.0,
+                    "extra_hours": 0.0,
+                    "extra_cost": 0.0,
+                    "absence_hours": 0.0,
+                },
+            )
+            for total_key in totals:
+                totals[total_key] += num(item.get(total_key, 0))
+            rows.append(
+                [
+                    self.pdf_paragraph(date_obj.strftime("%d.%m.%Y"), styles["cell"]),
+                    self.pdf_paragraph(self.hours_fmt(item.get("budget_hours", 0)), styles["cell"]),
+                    self.pdf_paragraph(self.money_cell_fmt(item.get("budget_cost", 0)), styles["cell"]),
+                ]
+            )
+
+        paid_wage = totals["budget_cost"] + totals["extra_cost"]
+        account_owner = current_base.get("insured_person", "")
+        signature_date = datetime.now().strftime("%d.%m.%Y")
+        content_width = A4[0] - (40 * mm)
+        story = [
+            self.pdf_paragraph("Verhinderungspflege", styles["title"]),
+            self.pdf_paragraph(f"Abrechnung für den Monat {month} {year}", styles["subtitle"]),
+            self.pdf_paragraph(f"Pflegeperson: {current_base.get('insured_person', '')}", styles["meta"]),
+            self.pdf_paragraph(f"Versichertennummer: {current_base.get('insurance_number', '')}", styles["meta"]),
+            Spacer(1, 2 * mm),
+        ]
+
+        main_table_data = [
+            [
+                self.pdf_paragraph("Datum", styles["cell_bold"]),
+                self.pdf_paragraph("Stunden", styles["cell_bold"]),
+                self.pdf_paragraph("Kosten", styles["cell_bold"]),
+            ]
+        ]
+        main_table_data.extend(rows)
+        main_table_data.append(
+            [
+                self.pdf_paragraph("Geleistete Stunden", styles["cell_bold"]),
+                self.pdf_paragraph(self.hours_fmt(totals["budget_hours"]), styles["cell_bold"]),
+                self.pdf_paragraph(self.money_cell_fmt(totals["budget_cost"]), styles["cell_bold"]),
+            ]
+        )
+        main_table = Table(main_table_data, colWidths=[58 * mm, 36 * mm, content_width - (94 * mm)])
+        main_table.setStyle(
+            TableStyle(
+                [
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#666666")),
+                    ("LINEABOVE", (0, 0), (-1, 0), 0.8, colors.HexColor("#555555")),
+                    ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#555555")),
+                    ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.HexColor("#555555")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("ALIGN", (0, 0), (0, -1), "LEFT"),
+                    ("ALIGN", (1, 0), (-1, -1), "CENTER"),
+                    ("ALIGN", (2, 1), (2, -1), "RIGHT"),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 1),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ]
+            )
+        )
+        story.extend([main_table, Spacer(1, 2 * mm)])
+
+        left_table_data = [
+            [self.pdf_paragraph("Ersatzpflegeperson", styles["section"]), ""],
+            [self.pdf_paragraph("Name", styles["cell_bold"]), self.pdf_paragraph(current_base.get("replacement_person", ""), styles["cell"])],
+            [self.pdf_paragraph("Strasse & Hausnr.", styles["cell_bold"]), self.pdf_paragraph(self.join_address_line(replacement), styles["cell"])],
+            [self.pdf_paragraph("PLZ & Ort", styles["cell_bold"]), self.pdf_paragraph(self.join_postal_city(replacement), styles["cell"])],
+            [self.pdf_paragraph("Beziehung", styles["cell_bold"]), self.pdf_paragraph(current_base.get("relationship", ""), styles["cell"])],
+            [self.pdf_paragraph("Wohnort", styles["cell_bold"]), self.pdf_paragraph(current_base.get("residence", ""), styles["cell"])],
+            [self.pdf_paragraph("Stundenlohn", styles["cell_bold"]), self.pdf_paragraph(self.money_fmt(current_base.get("hourly_wage", 0)), styles["cell"])],
+            [self.pdf_paragraph("Ausbezahlter Lohn", styles["cell_bold"]), self.pdf_paragraph(self.money_fmt(paid_wage), styles["cell"])],
+            [self.pdf_paragraph("Gesamtlohn", styles["cell_bold"]), self.pdf_paragraph(self.money_fmt(paid_wage), styles["cell"])],
+        ]
+        right_table_data = [
+            [self.pdf_paragraph("Pflegeperson", styles["section"]), ""],
+            [self.pdf_paragraph("Name", styles["cell_bold"]), self.pdf_paragraph(current_base.get("care_person", ""), styles["cell"])],
+            [self.pdf_paragraph("Strasse & Hausnr.", styles["cell_bold"]), self.pdf_paragraph(self.join_address_line(care_person), styles["cell"])],
+            [self.pdf_paragraph("PLZ & Ort", styles["cell_bold"]), self.pdf_paragraph(self.join_postal_city(care_person), styles["cell"])],
+            [self.pdf_paragraph("Grund für Abwesenheit", styles["cell_bold"]), self.pdf_paragraph(current_base.get("reason", ""), styles["cell"])],
+        ]
+
+        detail_width = (content_width - (4 * mm)) / 2
+        left_table = Table(left_table_data, colWidths=[detail_width * 0.39, detail_width * 0.61])
+        right_table = Table(right_table_data, colWidths=[detail_width * 0.39, detail_width * 0.61])
+        for table in (left_table, right_table):
+            table.setStyle(
+                TableStyle(
+                    [
+                        ("SPAN", (0, 0), (-1, 0)),
+                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#666666")),
+                        ("LINEABOVE", (0, 0), (-1, 0), 0.8, colors.HexColor("#555555")),
+                        ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#555555")),
+                        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 6),
+                        ("TOPPADDING", (0, 0), (-1, -1), 1),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                    ]
+                )
+            )
+        story.extend(
+            [
+                Table([[left_table, right_table]], colWidths=[detail_width, detail_width], style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)])),
+                Spacer(1, 2 * mm),
+            ]
+        )
+
+        signature_table = Table(
+            [[
+                self.build_signature_flowables(replacement, signature_date, styles),
+                self.pdf_paragraph("Ich bestätige die Arbeitszeiten und den Empfang der VHP-Entlohnung.\n\nBestätigung", styles["cell"]),
+            ]],
+            colWidths=[detail_width, detail_width],
+        )
+        signature_table.setStyle(
+            TableStyle(
+                [
+                    ("GRID", (0, 0), (-1, -1), 0.8, colors.HexColor("#666666")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
+        story.extend([signature_table, Spacer(1, 2 * mm)])
+
+        bank_table = Table(
+            [
+                [self.pdf_paragraph("Bitte überweisen Sie den Betrag auf folgendes Konto:", styles["cell_bold"]), ""],
+                [self.pdf_paragraph("Kontoinhaber", styles["cell_bold"]), self.pdf_paragraph(account_owner, styles["cell"])],
+                [self.pdf_paragraph("Bankname", styles["cell_bold"]), self.pdf_paragraph(dependent.get("bank", ""), styles["cell"])],
+                [self.pdf_paragraph("IBAN", styles["cell_bold"]), self.pdf_paragraph(dependent.get("iban", ""), styles["cell"])],
+                [self.pdf_paragraph("BIC", styles["cell_bold"]), self.pdf_paragraph(dependent.get("bic", ""), styles["cell"])],
+            ],
+            colWidths=[45 * mm, content_width - (45 * mm)],
+        )
+        bank_table.setStyle(
+            TableStyle(
+                [
+                    ("SPAN", (0, 0), (-1, 0)),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#666666")),
+                    ("LINEABOVE", (0, 0), (-1, 0), 0.8, colors.HexColor("#555555")),
+                    ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#555555")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 1),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ]
+            )
+        )
+        story.append(bank_table)
+
+        filename = f"verhinderungspflege_monat_{safe_filename_part(current_base['insured_person'])}_{safe_filename_part(month)}.pdf"
+        pdf_path = self.save_pdf_document(self.pdf_path(filename), story)
+        self.open_pdf_file(pdf_path)
+
+    def print_quarter_summary(self):
+        self.apply_base()
+        current_base = self.current_base()
+        breakdown = self.quarter_budget_breakdown()
+        styles = self.build_pdf_styles()
+        alert = self.budget_alert_config(breakdown)
+        chart = self.quarter_pdf_chart(breakdown)
+        content_width = A4[0] - (40 * mm)
+
+        rows = [[
+            self.pdf_paragraph("Bereich", styles["cell_bold"]),
+            self.pdf_paragraph("Kosten", styles["cell_bold"]),
+            self.pdf_paragraph("Anteil am Jahresbudget", styles["cell_bold"]),
+        ]]
+        for quarter in breakdown["quarters"]:
+            rows.append(
+                [
+                    self.pdf_paragraph(quarter["label"], styles["cell"]),
+                    self.pdf_paragraph(self.money_fmt(quarter["cost"]), styles["cell"]),
+                    self.pdf_paragraph(f"{quarter['percent']:.1f} %".replace(".", ",", 1), styles["cell"]),
+                ]
+            )
+        rows.append(
+            [
+                self.pdf_paragraph("Restbudget", styles["cell_bold"]),
+                self.pdf_paragraph(self.money_fmt(breakdown["remaining_budget"]), styles["cell_bold"]),
+                self.pdf_paragraph(f"{breakdown['remaining_percent']:.1f} %".replace(".", ",", 1), styles["cell_bold"]),
+            ]
+        )
+        if breakdown["over_budget"] > 0:
+            rows.append(
+                [
+                    self.pdf_paragraph("Über Budget", styles["cell_bold"]),
+                    self.pdf_paragraph(self.money_fmt(breakdown["over_budget"]), styles["cell_bold"]),
+                    self.pdf_paragraph(f"{breakdown['over_budget_percent']:.1f} %".replace(".", ",", 1), styles["cell_bold"]),
+                ]
+            )
+
+        summary_table = Table(rows, colWidths=[42 * mm, 46 * mm, content_width - (88 * mm)])
+        summary_table.setStyle(
+            TableStyle(
+                [
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#666666")),
+                    ("LINEABOVE", (0, 0), (-1, 0), 0.8, colors.HexColor("#555555")),
+                    ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#555555")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("ALIGN", (1, 1), (-1, -1), "CENTER"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 7),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ]
+            )
+        )
+
+        alert_table = Table(
+            [[self.pdf_paragraph(f"{alert['text']}: {alert['detail']}", styles["cell_bold"])]],
+            colWidths=[content_width],
+        )
+        alert_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(alert["bg"])),
+                    ("TEXTCOLOR", (0, 0), (-1, -1), colors.HexColor(alert["fg"])),
+                    ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor(alert["bg"])),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ]
+            )
+        )
+
+        story = [
+            self.pdf_paragraph("Quartalsübersicht Verhinderungspflege", styles["title"]),
+            self.pdf_paragraph(f"Pflegebedürftige Person: {current_base['insured_person']}", styles["meta"]),
+            self.pdf_paragraph(f"Versichertennummer: {current_base['insurance_number']}", styles["meta"]),
+            self.pdf_paragraph(f"Abrechnungsjahr: {current_base['year']}", styles["meta"]),
+            Spacer(1, 3 * mm),
+            alert_table,
+            Spacer(1, 3 * mm),
+            chart,
+            Spacer(1, 3 * mm),
+            self.pdf_paragraph(
+                f"Verbraucht bisher: {self.money_fmt(breakdown['total_spent'])} ({breakdown['spent_percent']:.1f} %)".replace(".", ",", 1),
+                styles["cell_bold"],
+            ),
+            self.pdf_paragraph(
+                f"Restbudget aktuell: {self.money_fmt(breakdown['remaining_budget'])} ({breakdown['remaining_percent']:.1f} %)".replace(".", ",", 1),
+                styles["cell_bold"],
+            ),
+            Spacer(1, 3 * mm),
+            summary_table,
+        ]
+        filename = f"verhinderungspflege_quartal_{safe_filename_part(current_base['insured_person'])}_{current_base['year']}.pdf"
+        pdf_path = self.save_pdf_document(self.pdf_path(filename), story)
+        self.open_pdf_file(pdf_path)
+
+    def print_year(self):
+        self.apply_base()
+        current_base = self.current_base()
+        styles = self.build_pdf_styles()
+        rows = [
+            [
+                self.pdf_paragraph("Monat", styles["cell_bold"]),
+                self.pdf_paragraph("Stunden", styles["cell_bold"]),
+                self.pdf_paragraph("Kosten EUR", styles["cell_bold"]),
+                self.pdf_paragraph("Rest Monatsbudget EUR", styles["cell_bold"]),
+                self.pdf_paragraph("Rest Tage", styles["cell_bold"]),
+            ]
+        ]
+        monthly_budget = self.monthly_budget_limit()
+        monthly_days = self.monthly_days_limit()
+        daily_hour_limit = self.hours_per_day_limit()
+        grand_hours = 0.0
+        grand_cost = 0.0
+        for month in MONTHS.values():
+            total = self.totals(month)
+            grand_hours += total["hours"]
+            grand_cost += total["cost"]
+            remaining_budget = monthly_budget - total["cost"]
+            remaining_days = monthly_days - (total["hours"] / daily_hour_limit if daily_hour_limit else 0.0)
+            rows.append(
+                [
+                    self.pdf_paragraph(month, styles["cell"]),
+                    self.pdf_paragraph(self.fmt(total["hours"]), styles["cell"]),
+                    self.pdf_paragraph(self.fmt(total["cost"]), styles["cell"]),
+                    self.pdf_paragraph(self.fmt(remaining_budget), styles["cell"]),
+                    self.pdf_paragraph(self.fmt(remaining_days), styles["cell"]),
+                ]
+            )
+        rows.append(
+            [
+                self.pdf_paragraph("Gesamt", styles["cell_bold"]),
+                self.pdf_paragraph(self.fmt(grand_hours), styles["cell_bold"]),
+                self.pdf_paragraph(self.fmt(grand_cost), styles["cell_bold"]),
+                self.pdf_paragraph(self.fmt((monthly_budget * 12) - grand_cost), styles["cell_bold"]),
+                self.pdf_paragraph(self.fmt(num(self.current_base().get("annual_days_limit", 56.0)) - (grand_hours / daily_hour_limit if daily_hour_limit else 0.0)), styles["cell_bold"]),
+            ]
+        )
+        content_width = A4[0] - (40 * mm)
+        table = Table(rows, colWidths=[40 * mm, 28 * mm, 34 * mm, 46 * mm, content_width - (148 * mm)])
+        table.setStyle(
+            TableStyle(
+                [
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#666666")),
+                    ("LINEABOVE", (0, 0), (-1, 0), 0.8, colors.HexColor("#555555")),
+                    ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.HexColor("#555555")),
+                    ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.HexColor("#555555")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("ALIGN", (1, 0), (-1, -1), "CENTER"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 7),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ]
+            )
+        )
+        story = [
+            self.pdf_paragraph(f"Jahresansicht {current_base['year']}", styles["title"]),
+            self.pdf_paragraph(f"Pflegebedürftige Person: {current_base['insured_person']}", styles["meta"]),
+            self.pdf_paragraph(f"Versichertennummer: {current_base['insurance_number']}", styles["meta"]),
+            Spacer(1, 3 * mm),
+            table,
+        ]
+        filename = f"verhinderungspflege_jahr_{safe_filename_part(current_base['insured_person'])}_{current_base['year']}.pdf"
+        pdf_path = self.save_pdf_document(self.pdf_path(filename), story)
+        self.open_pdf_file(pdf_path)
+
+
+if __name__ == "__main__":
+    App().mainloop()
+

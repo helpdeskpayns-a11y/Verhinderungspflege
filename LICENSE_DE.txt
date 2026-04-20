@@ -1,0 +1,93 @@
+LIZENZVERTRAG FUER VERHINDERUNGSPFLEGE DESKTOP
+
+Wichtiger Hinweis:
+Dieser Lizenztext ist ein praxisnaher Entwurf fuer die Nutzung der Software
+"Verhinderungspflege Desktop". Er ersetzt keine anwaltliche Pruefung. Vor einer
+kommerziellen oder breiteren Verteilung sollte der Text rechtlich geprueft
+werden.
+
+1. Vertragspartner
+
+Lizenzgeber und Herausgeber der Software ist:
+Christian Payns
+
+2. Gegenstand des Vertrags
+
+Dieser Lizenzvertrag regelt die Installation und Nutzung der Software
+"Verhinderungspflege Desktop" einschliesslich zugehoeriger Updates,
+Konfigurationsdateien und Dokumentation.
+
+3. Art der Lizenz
+
+Der Lizenznehmer erhaelt ein einfaches, nicht ausschliessliches,
+nicht uebertragbares und widerrufliches Recht, die Software fuer eigene Zwecke
+zu installieren und zu nutzen.
+
+4. Zulaessige Nutzung
+
+Die Software darf insbesondere fuer die Verwaltung, Dokumentation und
+Abrechnung im Bereich der Verhinderungspflege genutzt werden.
+
+5. Unzulaessige Nutzung
+
+Ohne ausdrueckliche schriftliche Zustimmung des Lizenzgebers ist es nicht
+gestattet,
+
+- die Software zu verkaufen, weiterzuvermieten oder zu verleasen,
+- Dritten dauerhaft zu ueberlassen, soweit dies ueber die gesetzlich
+  zulaessige Nutzung hinausgeht,
+- Schutzmechanismen der Software zu umgehen,
+- den Quellcode zu dekompilieren, zu disassemblieren oder sonst technisch zu
+  analysieren, soweit dies nicht nach zwingendem Recht ausnahmsweise zulaessig
+  ist.
+
+6. Datenverarbeitung und Verantwortung des Nutzers
+
+Die Software kann personenbezogene Daten, Gesundheitsdaten und Bankdaten
+verarbeiten. Der Lizenznehmer ist selbst dafuer verantwortlich,
+
+- die Software nur im rechtlich zulaessigen Rahmen einzusetzen,
+- die datenschutzrechtlichen Informations-, Zugriffs- und Loeschpflichten zu
+  beachten,
+- das verwendete Geraet, Benutzerkonto und Datensicherungen angemessen zu
+  schuetzen,
+- erzeugte Dokumente, Berechnungen und Ausgaben vor der Weitergabe an Dritte,
+  insbesondere an Krankenkassen oder andere Stellen, eigenverantwortlich zu
+  pruefen.
+
+7. Keine Rechts- oder Abrechnungsberatung
+
+Die Software stellt keine Rechtsberatung, Steuerberatung oder verbindliche
+Abrechnungspruefung dar. Der Lizenzgeber uebernimmt keine Gewaehr dafuer, dass
+mit der Software erzeugte Eingaben, Auswertungen oder Dokumente in jedem
+Einzelfall den Anforderungen von Krankenkassen, Pflegekassen, Behoerden oder
+sonstigen Stellen entsprechen.
+
+8. Updates und Aenderungen
+
+Der Lizenzgeber kann Updates, Verbesserungen oder Anpassungen bereitstellen,
+ist hierzu jedoch nicht verpflichtet.
+
+9. Gewaehrleistung und Haftung
+
+Die Software wird in der jeweils bereitgestellten Fassung ueberlassen.
+Gesetzliche Gewaehrleistungsrechte bleiben unberuehrt.
+
+Soweit gesetzlich zulaessig, haftet der Lizenzgeber auf Schadensersatz nur bei
+Vorsatz und grober Fahrlaessigkeit. Die Haftungsbeschraenkung gilt nicht bei
+Verletzung von Leben, Koerper oder Gesundheit sowie nicht in Faellen, in denen
+eine Haftung gesetzlich zwingend vorgeschrieben ist.
+
+10. Vertragsbeendigung
+
+Bei einem erheblichen Verstoss gegen diesen Lizenzvertrag kann der Lizenzgeber
+die Nutzungslizenz widerrufen. In diesem Fall ist die Nutzung der Software zu
+beenden.
+
+11. Schlussbestimmungen
+
+Es gilt das Recht der Bundesrepublik Deutschland, soweit dem keine zwingenden
+gesetzlichen Vorschriften entgegenstehen.
+
+Mit der Installation bestaetigt der Lizenznehmer, diesen Lizenzvertrag gelesen
+zu haben und ihm zuzustimmen.

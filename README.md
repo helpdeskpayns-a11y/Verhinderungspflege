@@ -78,6 +78,10 @@ Artefakte mit hochgeladen werden. Die Datei `.gitignore` ist bereits so
 vorbereitet, dass lokale Projektdateien und Build-Ausgaben nicht in das
 Repository gelangen.
 
+Die in der App eingebaute Updatepruefung verwendet GitHub Releases. Damit sie
+auf anderen PCs ohne GitHub-Login funktioniert, muss das Release-Repository
+oeffentlich erreichbar sein.
+
 ## Test auf einem anderen PC
 
 Fuer einen Test auf einem anderen PC reicht jetzt in der Regel diese eine Datei:

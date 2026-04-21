@@ -2,7 +2,9 @@ __pycache__/
 01_Kernqualifikation/
 Verhinderungspflege/
 build/
+build_*/
 dist/
+dist_*/
 installer_output/
 pdf_debug/
 *.vhp
@@ -11,3 +13,4 @@ Meryem.json
 siggi.json
 monthly_form_preview.html
 *.log
+signing/ChristianPayns-CodeSigning.cer

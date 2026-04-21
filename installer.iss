@@ -1,7 +1,11 @@
 #define MyAppName "Verhinderungspflege Desktop"
-#define MyAppVersion "1.5.11"
+#define MyAppVersion "2.0"
+#define MyAppVersionInfo "2.0.0.0"
 #define MyAppPublisher "Christian Payns"
 #define MyAppExeName "VerhinderungspflegeDesktop.exe"
+#ifndef MyAppSourceDir
+  #define MyAppSourceDir "dist\\VerhinderungspflegeDesktop"
+#endif
 
 [Setup]
 AppId={{A8D447E5-53FC-4F52-A88C-8AF6C0654B59}}
@@ -21,14 +25,14 @@ LicenseFile=LICENSE_DE.txt
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion={#MyAppVersion}
-VersionInfoVersion={#MyAppVersion}
+VersionInfoProductVersion={#MyAppVersionInfo}
+VersionInfoVersion={#MyAppVersionInfo}
 
 [Languages]
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 
 [Files]
-Source: "dist\VerhinderungspflegeDesktop\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyAppSourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "signing\ChristianPayns-CodeSigning.cer"; DestDir: "{tmp}"; Flags: deleteafterinstall ignoreversion
 
 [Icons]

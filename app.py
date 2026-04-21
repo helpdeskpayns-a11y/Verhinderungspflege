@@ -7,10 +7,13 @@ import io
 import json
 import math
 import os
+import re
 import secrets
 import sys
 import tempfile
 import unicodedata
+import urllib.error
+import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 from copy import deepcopy
@@ -22,6 +25,7 @@ from ctypes import wintypes
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from PIL import Image as PILImage
+from PIL import ImageTk
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -146,6 +150,16 @@ SUPPORTED_HEALTH_INSURANCES = [
     "WMF BKK",
     "ZF BKK",
 ]
+THEME_MODES = {"light": "Hell", "dark": "Dunkel", "win11_beta": "Hell"}
+UI_FONT = "{Segoe UI} 10"
+UI_FONT_BOLD = "{Segoe UI} 10 bold"
+UI_FONT_SMALL = "{Segoe UI} 8"
+UI_FONT_SMALL_BOLD = "{Segoe UI} 7 bold"
+UI_FONT_MEDIUM_BOLD = "{Segoe UI} 9 bold"
+UI_FONT_LARGE_BOLD = "{Segoe UI} 12 bold"
+UI_FONT_SECTION = "{Segoe UI Semibold} 11"
+UI_FONT_PAGE = "{Segoe UI Semibold} 13"
+UI_FONT_TITLE = "{Segoe UI Semibold} 18"
 CARE_DEPENDENT_FIELDS = [
     ("name", "Name"),
     ("insurance_number", "Versichertennummer"),
@@ -176,10 +190,114 @@ GERMAN_MONTH_NAMES = {
     11: "November",
     12: "Dezember",
 }
-APP_VERSION = "1.5.11"
+APP_VERSION = "2.0"
 APP_PUBLISHER = "Christian Payns"
 APP_SLUG = "VerhinderungspflegeDesktop"
 PROTECTED_PROJECT_FORMAT = "vhp-dpapi-v1"
+GITHUB_REPOSITORY = "helpdeskpayns-a11y/Verhinderungspflege"
+GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPOSITORY}/releases"
+GITHUB_LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/latest"
+AOK_APPLICATION_URL = "https://www.aok.de/pk/versichertenservice/verhinderungspflege-beantragen/"
+TK_APPLICATION_URL = "https://www.tk.de/techniker/pflegeversicherung/ueberblick-pflegeleistungen-pflegegrade/zu-hause-gepflegt/ersatzpflege-verhinderungspflege/wie-stelle-ich-den-antrag-auf-verhinderungspflege-ersatzpflege-2008606"
+BARMER_APPLICATION_URL = "https://www.barmer.de/unsere-leistungen/antraege-bescheinigungen/verhinderungspflege-beantragen-1365364"
+DAK_APPLICATION_PDF_URL = "https://www.dak.de/dak/download/antrag-verhinderungspflege-2111560.pdf"
+VIVIDA_APPLICATION_PDF_URL = "https://www.vividabkk.de/fileadmin/user_upload/Privatkunden/Service/PDF/49050612_Antrag_Verhinderungspflege_bf.pdf"
+NOVITAS_APPLICATION_PDF_URL = "https://www.novitas-bkk.de/_daten/dokumente/online_geschaeftstelle/nov_verhinderungspflege.pdf"
+OFFICIAL_INSURER_HOMEPAGES = {
+    "AOK - Die Gesundheitskasse für Niedersachsen": "https://www.aok.de/niedersachsen",
+    "AOK - Die Gesundheitskasse in Hessen": "https://www.aok.de/hessen",
+    "AOK Baden-Württemberg": "https://www.aok.de/baden-wuerttemberg/index.php",
+    "AOK Bayern - Die Gesundheitskasse": "https://www.aok.de/bayern",
+    "AOK Bremen / Bremerhaven": "https://www.aok.de/bremen",
+    "AOK Nordost - Die Gesundheitskasse": "https://www.aok.de/nordost/",
+    "AOK NordWest - Die Gesundheitskasse": "https://www.aok.de/nordwest",
+    "AOK PLUS - Die Gesundheitskasse für Sachsen und Thüringen": "https://www.aok.de/aokplus",
+    "AOK Rheinland/Hamburg - Die Gesundheitskasse": "https://www.aok.de/rheinland-hamburg",
+    "AOK Rheinland-Pfalz/Saarland - Die Gesundheitskasse": "https://www.aok.de/rheinland-pfalz-saarland/",
+    "AOK Sachsen-Anhalt - Die Gesundheitskasse": "https://www.aok.de/sachsen-anhalt",
+    "Audi BKK": "https://www.Audibkk.de",
+    "BAHN-BKK": "https://www.bahn-bkk.de",
+    "BARMER": "https://www.barmer.de",
+    "BERGISCHE KRANKENKASSE": "https://www.bergische-krankenkasse.de",
+    "Bertelsmann BKK": "https://www.bertelsmann-bkk.de",
+    "Betriebskrankenkasse der G.M. Pfaff AG": "https://www.bkk-pfaff.de",
+    "Betriebskrankenkasse EWE": "https://www.bkk-ewe.de",
+    "Betriebskrankenkasse Miele": "https://www.bkk-miele.de",
+    "Betriebskrankenkasse Mobil": "https://www.mobil-krankenkasse.de",
+    "Betriebskrankenkasse PricewaterhouseCoopers": "https://www.bkk-pwc.de",
+    "Betriebskrankenkasse Technoform": "https://www.bkk-technoform.de",
+    "BIG direkt gesund": "https://www.big-direkt.de",
+    "BKK Akzo Nobel Bayern": "https://www.bkk-akzo.de",
+    "BKK B. Braun Aesculap": "https://www.bkk-bba.de",
+    "BKK Deutsche Bank AG": "https://www.bkk-deutsche-bank.de",
+    "BKK Diakonie": "https://www.bkk-diakonie.de",
+    "BKK EUREGIO": "https://www.bkk-euregio.de",
+    "BKK evm": "https://www.bkk-evm.de",
+    "BKK exklusiv": "https://www.bkkexklusiv.de",
+    "BKK Faber-Castell & Partner": "https://www.bkk-faber-castell.de",
+    "BKK firmus": "https://www.bkk-firmus.de",
+    "BKK Freudenberg": "https://www.bkk-freudenberg.de",
+    "BKK GILDEMEISTER SEIDENSTICKER": "https://www.bkkgs.de",
+    "BKK Groz-Beckert": "https://www.bkk-gb.de",
+    "BKK Herkules": "https://www.bkk-herkules.de/",
+    "BKK Linde": "https://www.bkk-linde.de",
+    "BKK MAHLE": "https://www.bkk-mahle.de",
+    "bkk melitta hmr": "https://www.bkk-melitta-hmr.de/",
+    "BKK mkk - meine krankenkasse": "https://www.meine-krankenkasse.de",
+    "BKK MTU": "https://www.bkk-mtu.de",
+    "BKK Pfalz": "https://www.bkkpfalz.de",
+    "BKK ProVita": "https://www.bkk-provita.de/",
+    "BKK Public": "https://www.bkk-public.de",
+    "BKK Rieker.RICOSTA.Weisser": "https://www.bkk-rrw.de",
+    "BKK Salzgitter": "https://www.bkk-salzgitter.de",
+    "BKK Scheufelen": "https://www.bkk-scheufelen.de",
+    "BKK Schwarzwald-Baar-Heuberg": "https://www.bkk-sbh.de",
+    "BKK VDN": "https://www.bkk-vdn.de",
+    "BKK VerbundPlus": "https://www.bkk-verbundplus.de",
+    "BKK WERRA-MEISSNER": "https://www.bkk-werra-meissner.de",
+    "BKK WIRTSCHAFT UND FINANZEN": "https://www.bkk-wf.de/",
+    "BKK_DürkoppAdler": "https://www.bkk-da.de",
+    "BKK24": "https://www.bkk24.de",
+    "BKK-Würth": "https://www.bkk-wuerth.de",
+    "BMW BKK": "https://www.bmwbkk.de",
+    "Bosch BKK": "https://www.bosch-bkk.de",
+    "Continentale Betriebskrankenkasse": "https://www.continentale-bkk.de",
+    "DAK-Gesundheit": "https://www.dak.de",
+    "Debeka BKK": "https://www.debeka-bkk.de",
+    "energie-Betriebskrankenkasse": "https://www.energie-bkk.de",
+    "EY Betriebskrankenkasse": "https://www.ey-bkk.de",
+    "Handelskrankenkasse (hkk)": "https://www.hkk.de",
+    "Heimat Krankenkasse": "https://www.heimat-krankenkasse.de",
+    "HEK - Hanseatische Krankenkasse": "https://www.hek.de",
+    "IKK - Die Innovationskasse": "https://www.die-ik.de",
+    "IKK classic": "https://www.ikk-classic.de",
+    "IKK gesund plus": "https://www.ikk-gesundplus.de",
+    "IKK Südwest": "https://www.ikk-suedwest.de",
+    "INNUNGSKRANKENKASSE BRANDENBURG UND BERLIN": "https://www.ikkbb.de",
+    "KARL MAYER BKK": "https://www.karlmayer-bkk.de",
+    "Kaufmännische Krankenkasse - KKH": "https://www.kkh.de",
+    "KNAPPSCHAFT": "https://www.knappschaft.de",
+    "Koenig & Bauer BKK": "https://www.koenig-bauer-bkk.de",
+    "Krones Betriebskrankenkasse": "https://www.bkk-krones.de",
+    "Mercedes-Benz BKK": "https://www.mercedes-benz-bkk.com//",
+    "Merck BKK": "https://www.merck-bkk.de",
+    "mhplus Betriebskrankenkasse": "https://www.mhplus.de",
+    "novitas bkk": "https://www.novitas-bkk.de",
+    "Pronova BKK": "https://www.pronovabkk.de",
+    "R+V Betriebskrankenkasse": "https://www.ruv-bkk.de",
+    "Salus BKK": "https://www.salus-bkk.de",
+    "SECURVITA BKK": "https://www.securvita.de",
+    "Siemens-Betriebskrankenkasse (SBK)": "https://www.sbk.org",
+    "SKD BKK": "https://www.skd-bkk.de",
+    "Sozialversicherung für Landwirtschaft, Forsten und Gartenbau (SVLFG)": "https://www.svlfg.de",
+    "Südzucker BKK": "https://www.suedzucker-bkk.de",
+    "Techniker Krankenkasse": "https://www.tk.de",
+    "TUI BKK": "https://www.tui-bkk.de/",
+    "VIACTIV Krankenkasse": "https://www.viactiv.de",
+    "vivida bkk": "https://www.vividabkk.de/",
+    "WMF BKK": "https://www.wmf-bkk.de",
+    "ZF BKK": "https://www.zfbkk.de",
+}
 
 
 def num(value):
@@ -211,6 +329,206 @@ def split_postal_city(text):
     if len(parts) == 2 and parts[0].isdigit():
         return parts[0], parts[1]
     return "", value
+
+
+def version_tuple(value):
+    text = str(value or "").strip()
+    if text.lower().startswith("v"):
+        text = text[1:]
+    parts = []
+    for piece in text.split("."):
+        match = re.search(r"\d+", piece)
+        parts.append(int(match.group(0)) if match else 0)
+    while len(parts) < 3:
+        parts.append(0)
+    return tuple(parts[:3])
+
+
+def version_label(value):
+    text = str(value or "").strip()
+    if text.lower().startswith("v"):
+        text = text[1:]
+    return text or APP_VERSION
+
+
+def build_insurer_registry():
+    registry = {}
+    for insurer in SUPPORTED_HEALTH_INSURANCES:
+        homepage = OFFICIAL_INSURER_HOMEPAGES.get(insurer, "")
+        registry[insurer.casefold()] = {
+            "label": insurer,
+            "mode": "homepage_external_with_draft",
+            "summary": "Offizielle Kassen-Homepage plus interner Entwurf",
+            "detail": (
+                "Für diese Krankenkasse ist die offizielle Homepage aus der aktuellen GKV-Liste hinterlegt. "
+                "Wenn dort kein direktes Formular genutzt werden soll, kann die App zusätzlich einen internen Entwurf mit den bereits gepflegten Daten erstellen."
+            ),
+            "source_name": "Offizielle Krankenkassen-Homepage laut GKV-Spitzenverband",
+            "source_url": homepage,
+        }
+
+    for insurer in SUPPORTED_HEALTH_INSURANCES:
+        if insurer.startswith("AOK "):
+            registry[insurer.casefold()] = {
+                "label": insurer,
+                "mode": "regional_external",
+                "summary": "Offizieller AOK-Weg mit regionaler Auswahl",
+                "detail": (
+                    "Die AOK verwendet regionale Formulare. Zuerst muss über Postleitzahl oder AOK-Auswahl "
+                    "die zuständige regionale AOK ermittelt werden."
+                ),
+                "source_name": "AOK Antrag auf Verhinderungspflege",
+                "source_url": AOK_APPLICATION_URL,
+            }
+
+    registry["techniker krankenkasse"] = {
+        "label": "Techniker Krankenkasse",
+        "mode": "reimbursement_external",
+        "summary": "Offizieller TK-Weg: in der Regel nachträgliche Abrechnung",
+        "detail": (
+            "Die TK weist aktuell darauf hin, dass die Verhinderungspflege in der Regel nicht im Voraus beantragt "
+            "werden muss, sondern über die Abrechnung beziehungsweise Nachweise eingereicht wird."
+        ),
+        "source_name": "TK Verhinderungspflege",
+        "source_url": TK_APPLICATION_URL,
+    }
+    registry["barmer"] = {
+        "label": "BARMER",
+        "mode": "official_pdf_external",
+        "summary": "Offizielles BARMER-Formular auf der BARMER-Seite",
+        "detail": "Für die BARMER ist eine offizielle PDF-Vorlage auf der Kassen-Webseite hinterlegt.",
+        "source_name": "BARMER Verhinderungspflege beantragen",
+        "source_url": BARMER_APPLICATION_URL,
+    }
+    registry["dak-gesundheit"] = {
+        "label": "DAK-Gesundheit",
+        "mode": "official_pdf_external",
+        "summary": "Offizielles DAK-Formular als PDF",
+        "detail": "Für die DAK-Gesundheit ist ein offizielles PDF-Formular hinterlegt.",
+        "source_name": "DAK Antrag auf Leistungen bei Verhinderung der Pflegeperson",
+        "source_url": DAK_APPLICATION_PDF_URL,
+    }
+    registry["vivida bkk"] = {
+        "label": "vivida bkk",
+        "mode": "app_special_pdf",
+        "summary": "Kassenspezifischer App-Antrag verfügbar",
+        "detail": "Für vivida bkk erzeugt die App bereits einen eigenen PDF-Antrag auf Basis der recherchierten Vorlage.",
+        "source_name": "vivida BKK Antrag auf Verhinderungspflege",
+        "source_url": VIVIDA_APPLICATION_PDF_URL,
+    }
+    registry["novitas bkk"] = {
+        "label": "novitas bkk",
+        "mode": "app_special_pdf",
+        "summary": "Kassenspezifischer App-Antrag verfügbar",
+        "detail": "Für novitas bkk erzeugt die App bereits einen eigenen PDF-Antrag auf Basis der recherchierten Vorlage.",
+        "source_name": "novitas bkk Antrag auf Verhinderungspflege",
+        "source_url": NOVITAS_APPLICATION_PDF_URL,
+    }
+    return registry
+
+
+INSURER_REGISTRY = build_insurer_registry()
+SPECIAL_APPLICATION_CONFIGS = {
+    "handelskrankenkasse (hkk)": {
+        "title": "Antrag auf Verhinderungspflege",
+        "header_lines": ["hkk Pflegekasse"],
+        "source_name": "hkk Antrag auf Verhinderungspflege",
+        "source_url": "https://www.hkk.de/fileadmin/dateien/allgemeines_uebergeordnet/antraege/pflege/231012_hkk_formular_antrag_verhinderungspflege_a4_2023_asf_web_update.pdf",
+        "note": "Die PDF wurde auf Basis des offiziellen hkk-Formulars vorbereitet.",
+        "extra_fields": [
+            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
+            {"key": "dependent_phone", "label": "Telefon pflegebedürftige Person"},
+        ],
+    },
+    "hek - hanseatische krankenkasse": {
+        "title": "Leistungen der Verhinderungspflege",
+        "header_lines": ["HEK Pflegezentrum", "22039 Hamburg"],
+        "source_name": "HEK Antrag Verhinderungspflege",
+        "source_url": "https://www.hek.de/fileadmin/user_upload/data/Dokumente_Website/Downloads/antrag-verhinderungspflege-hek-07-25.pdf",
+        "note": "Die PDF wurde auf Basis des offiziellen HEK-Formulars vorbereitet.",
+        "extra_fields": [
+            {"key": "birth_date", "label": "Geburtsdatum", "required": True, "date": True},
+            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
+            {"key": "dependent_phone", "label": "Telefon pflegebedürftige Person"},
+        ],
+    },
+    "kaufmännische krankenkasse - kkh": {
+        "title": "Antrag auf Verhinderungspflege",
+        "header_lines": ["KKH Kaufmännische Krankenkasse", "30125 Hannover"],
+        "source_name": "KKH Antrag Verhinderungspflege",
+        "source_url": "https://www.kkh.de/content/dam/kkh/dokumente/antraege-formulare/antrag-verhinderungspflege.pdf",
+        "note": "Die PDF wurde auf Basis des offiziellen KKH-Formulars vorbereitet.",
+        "extra_fields": [
+            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
+            {"key": "dependent_phone", "label": "Telefon pflegebedürftige Person"},
+        ],
+    },
+    "ikk classic": {
+        "title": "Antrag auf Verhinderungspflege",
+        "header_lines": ["IKK classic", "04063 Leipzig"],
+        "source_name": "IKK classic Antrag auf Verhinderungspflege",
+        "source_url": "https://www.ikk-classic.de/assets/506/11506_ikkc_web_pdf.pdf",
+        "note": "Die PDF wurde auf Basis des offiziellen IKK-classic-Formulars vorbereitet.",
+        "extra_fields": [
+            {"key": "dependent_address", "label": "Angaben zum Antragsteller (Adresse)", "required": True},
+            {"key": "dependent_phone", "label": "Telefonnummer"},
+        ],
+    },
+    "siemens-betriebskrankenkasse (sbk)": {
+        "title": "Antrag Verhinderungspflege",
+        "header_lines": ["Siemens-Betriebskrankenkasse (SBK)"],
+        "source_name": "SBK Antrag Verhinderungspflege",
+        "source_url": "https://www.sbk.org/beratung-leistungen/pflege/pflegende-angehoerige/kurzzeit-und-verhinderungspflege/",
+        "note": "Die PDF wurde auf Basis des offiziellen SBK-Antragswegs vorbereitet.",
+        "extra_fields": [
+            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
+        ],
+    },
+    "debeka bkk": {
+        "title": "Antrag auf Leistungen bei Verhinderung der Pflegeperson (§ 39 SGB XI)",
+        "header_lines": ["Debeka BKK Pflegekasse", "56048 Koblenz"],
+        "source_name": "Debeka BKK Antrag Verhinderungspflege",
+        "source_url": "https://www.debeka-bkk.de/fileadmin/data/PDF/Pflege/230120_BKK305_DEBEKA-BKK_FORM_Verhinderungspflege.pdf",
+        "note": "Die PDF wurde auf Basis des offiziellen Debeka-BKK-Formulars vorbereitet.",
+        "extra_fields": [
+            {"key": "birth_date", "label": "Geburtsdatum", "required": True, "date": True},
+            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
+            {"key": "dependent_phone", "label": "Telefon pflegebedürftige Person"},
+        ],
+    },
+    "pronova bkk": {
+        "title": "Antrag auf Leistungen aus dem Gemeinsamen Jahresbetrag",
+        "header_lines": ["Pronova BKK Pflegekasse", "67058 Ludwigshafen"],
+        "source_name": "Pronova BKK Antrag auf Leistungen aus dem Gemeinsamen Jahresbetrag",
+        "source_url": "https://www.pronovabkk.de/media/pdf-downloads/leistungen/pflege/pflege-antraege-ueberarbeitet/antrag-auf-leistungen-aus-dem-gemeinsamen-jahresbetrag.pdf",
+        "note": "Die PDF wurde auf Basis des offiziellen Pronova-BKK-Formulars vorbereitet.",
+        "extra_fields": [
+            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
+        ],
+    },
+    "viactiv krankenkasse": {
+        "title": "Abrechnung Gemeinsamer Jahresbetrag: Verhinderungspflege durch Privatperson",
+        "header_lines": ["VIACTIV Krankenkasse"],
+        "source_name": "VIACTIV Verhinderungspflege durch Privatperson – Antrag und Abrechnung",
+        "source_url": "https://files.viactiv.de/uploads/2025_10_08_VIACTIV-Abrechnung-Gemeinsamer-Jahresbetrag-Verhinderungspflege_durch-Privatperson_beschreibbar.pdf",
+        "note": "Die PDF wurde auf Basis des offiziellen VIACTIV-Formulars vorbereitet.",
+        "extra_fields": [
+            {"key": "birth_date", "label": "Geburtsdatum", "required": True, "date": True},
+            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
+            {"key": "care_person_address", "label": "Anschrift bisherige Pflegeperson", "required": True},
+        ],
+    },
+}
+for _key, _config in SPECIAL_APPLICATION_CONFIGS.items():
+    if _key in INSURER_REGISTRY:
+        INSURER_REGISTRY[_key] = {
+            "label": INSURER_REGISTRY[_key]["label"],
+            "mode": "app_special_pdf",
+            "summary": "Kassenspezifischer App-Antrag verfügbar",
+            "detail": "Für diese Krankenkasse erzeugt die App einen spezialisierten PDF-Antrag auf Basis der recherchierten Vorlage.",
+            "source_name": _config["source_name"],
+            "source_url": _config["source_url"],
+        }
 
 
 def base_template():
@@ -247,6 +565,12 @@ def customer_record_template(name="", insurance_number=""):
 
 def customer_key(name, insurance_number=""):
     return (insurance_number or name or "kunde").strip()
+
+
+def customer_year_key(name, insurance_number="", year=None):
+    person_key = customer_key(name, insurance_number)
+    resolved_year = int(num(year) or datetime.now().year)
+    return f"{person_key}|{resolved_year}"
 
 
 def safe_filename_part(value):
@@ -435,27 +759,30 @@ def normalize_data(data):
             base.update(raw_customer.get("base", {}))
             months = months_template()
             months.update(raw_customer.get("months", {}))
-            cid = customer_key(base.get("insured_person", ""), base.get("insurance_number", "")) or raw_customer_id
+            cid = customer_year_key(base.get("insured_person", ""), base.get("insurance_number", ""), base.get("year", datetime.now().year))
             result["customers"][cid] = {"base": base, "months": months}
     else:
         legacy_base = base_template()
         legacy_base.update(data.get("base", {}))
         legacy_months = months_template()
         legacy_months.update(data.get("months", {}))
-        legacy_id = customer_key(legacy_base.get("insured_person", ""), legacy_base.get("insurance_number", ""))
+        legacy_id = customer_year_key(legacy_base.get("insured_person", ""), legacy_base.get("insurance_number", ""), legacy_base.get("year", datetime.now().year))
         result["customers"][legacy_id] = {"base": legacy_base, "months": legacy_months}
 
     for person in result["care_dependent_people"]:
-        cid = customer_key(person.get("name", ""), person.get("insurance_number", ""))
+        cid = customer_year_key(person.get("name", ""), person.get("insurance_number", ""), datetime.now().year)
         if cid not in result["customers"]:
             result["customers"][cid] = customer_record_template(person.get("name", ""), person.get("insurance_number", ""))
+            result["customers"][cid]["base"]["year"] = datetime.now().year
         else:
             result["customers"][cid]["base"]["insured_person"] = person.get("name", "")
             if person.get("insurance_number", ""):
                 result["customers"][cid]["base"]["insurance_number"] = person.get("insurance_number", "")
 
     if not result["customers"]:
-        result["customers"]["kunde"] = customer_record_template()
+        fallback_id = customer_year_key("", "", datetime.now().year)
+        result["customers"][fallback_id] = customer_record_template()
+        result["customers"][fallback_id]["base"]["year"] = datetime.now().year
 
     requested_current = data.get("current_customer_id", "")
     result["current_customer_id"] = requested_current if requested_current in result["customers"] else next(iter(result["customers"]))
@@ -572,26 +899,89 @@ def import_workbook(path):
     return data
 
 
+def prepare_modal_window(window, parent, focus_widget=None, use_grab=False):
+    window.transient(parent)
+    window.update_idletasks()
+    width = max(window.winfo_reqwidth(), 420)
+    height = max(window.winfo_reqheight(), 220)
+
+    try:
+        parent.update_idletasks()
+        parent_width = max(parent.winfo_width(), parent.winfo_reqwidth())
+        parent_height = max(parent.winfo_height(), parent.winfo_reqheight())
+        parent_x = parent.winfo_rootx()
+        parent_y = parent.winfo_rooty()
+        x = parent_x + max((parent_width - width) // 2, 0)
+        y = parent_y + max((parent_height - height) // 2, 0)
+    except Exception:
+        screen_width = window.winfo_screenwidth()
+        screen_height = window.winfo_screenheight()
+        x = max((screen_width - width) // 2, 0)
+        y = max((screen_height - height) // 2, 0)
+
+    window.geometry(f"{width}x{height}+{x}+{y}")
+    window.minsize(320, 180)
+    window.lift(parent)
+    window.after_idle(lambda: window.winfo_exists() and window.lift())
+    if use_grab:
+        window.grab_set()
+    target = focus_widget or window
+    window.after_idle(lambda: target.winfo_exists() and target.focus_set())
+
+
+def build_dialog_shell(window, title_text, subtitle="", wraplength=560):
+    host = ttk.Frame(window, style="DialogHost.TFrame", padding=18)
+    host.pack(fill="both", expand=True)
+
+    card = ttk.Frame(host, style="Card.TFrame", padding=(18, 16))
+    card.pack(fill="both", expand=True)
+
+    ttk.Label(card, text=title_text, style="DialogTitle.TLabel").pack(anchor="w")
+    if subtitle:
+        ttk.Label(
+            card,
+            text=subtitle,
+            style="MutedWrap.TLabel",
+            wraplength=wraplength,
+            justify="left",
+        ).pack(anchor="w", pady=(6, 12))
+
+    body = ttk.Frame(card, style="Card.TFrame")
+    body.pack(fill="both", expand=True)
+    return card, body
+
+
+def dialog_grid_position(index):
+    row = index // 2
+    column_offset = 0 if index % 2 == 0 else 2
+    return row, column_offset
+
+
+def configure_two_column_form(frame):
+    frame.columnconfigure(1, weight=1)
+    frame.columnconfigure(3, weight=1)
+
+
 class Dialog(tk.Toplevel):
     def __init__(self, parent, title, fields, initial=None):
         super().__init__(parent)
         self.title(title)
+        self.resizable(True, True)
         self.result = None
         self.vars = {}
         initial = initial or {}
-        frame = ttk.Frame(self, padding=12)
-        frame.pack(fill="both", expand=True)
+        _, frame = build_dialog_shell(self, title, "Bitte die gewünschten Werte prüfen und anschließend speichern.")
         for i, (key, label) in enumerate(fields):
-            ttk.Label(frame, text=label).grid(row=i, column=0, sticky="w", padx=(0, 8), pady=4)
+            row, column_offset = dialog_grid_position(i)
+            ttk.Label(frame, text=label).grid(row=row, column=column_offset, sticky="w", padx=(0, 8), pady=4)
             self.vars[key] = tk.StringVar(value=initial.get(key, ""))
-            ttk.Entry(frame, textvariable=self.vars[key], width=40).grid(row=i, column=1, sticky="ew", pady=4)
-        bar = ttk.Frame(frame)
-        bar.grid(row=len(fields), column=0, columnspan=2, sticky="e", pady=(10, 0))
-        ttk.Button(bar, text="Speichern", command=self.save).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
-        frame.columnconfigure(1, weight=1)
-        self.transient(parent)
-        self.grab_set()
+            ttk.Entry(frame, textvariable=self.vars[key], width=36).grid(row=row, column=column_offset + 1, sticky="ew", pady=4, padx=(0, 12 if column_offset == 0 else 0))
+        bar = ttk.Frame(frame, style="Card.TFrame")
+        bar.grid(row=math.ceil(len(fields) / 2), column=0, columnspan=4, sticky="e", pady=(10, 0))
+        ttk.Button(bar, text="Speichern", command=self.save, style="Primary.TButton").pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="left")
+        configure_two_column_form(frame)
+        prepare_modal_window(self, parent)
 
     def save(self):
         self.result = {k: v.get().strip() for k, v in self.vars.items()}
@@ -664,14 +1054,19 @@ class CareDependentDialog(tk.Toplevel):
         super().__init__(parent)
         self.title("Pflegebedürftige Person")
         self.result = None
-        self.resizable(False, False)
+        self.resizable(True, True)
         initial = initial or {}
         self.vars = {}
 
-        frame = ttk.Frame(self, padding=12)
-        frame.pack(fill="both", expand=True)
-        for row, (key, label) in enumerate(CARE_DEPENDENT_FIELDS):
-            ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=4)
+        _, frame = build_dialog_shell(
+            self,
+            "Pflegebedürftige Person",
+            "Hier werden die Stammdaten für die pflegebedürftige Person gepflegt. Diese Angaben werden auch für Anträge und PDF-Ausgaben verwendet.",
+            wraplength=620,
+        )
+        for index, (key, label) in enumerate(CARE_DEPENDENT_FIELDS):
+            row, column_offset = dialog_grid_position(index)
+            ttk.Label(frame, text=label).grid(row=row, column=column_offset, sticky="w", padx=(0, 8), pady=4)
             self.vars[key] = tk.StringVar(value=initial.get(key, ""))
             if key == "health_insurance":
                 widget = ttk.Combobox(
@@ -679,19 +1074,18 @@ class CareDependentDialog(tk.Toplevel):
                     textvariable=self.vars[key],
                     values=option_values(initial.get(key, ""), SUPPORTED_HEALTH_INSURANCES),
                     state="readonly",
-                    width=38,
+                    width=34,
                 )
             else:
-                widget = ttk.Entry(frame, textvariable=self.vars[key], width=40)
-            widget.grid(row=row, column=1, sticky="ew", pady=4)
+                widget = ttk.Entry(frame, textvariable=self.vars[key], width=36)
+            widget.grid(row=row, column=column_offset + 1, sticky="ew", pady=4, padx=(0, 12 if column_offset == 0 else 0))
 
-        bar = ttk.Frame(frame)
-        bar.grid(row=len(CARE_DEPENDENT_FIELDS), column=0, columnspan=2, sticky="e", pady=(10, 0))
-        ttk.Button(bar, text="Speichern", command=self.save).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
-        frame.columnconfigure(1, weight=1)
-        self.transient(parent)
-        self.grab_set()
+        bar = ttk.Frame(frame, style="Card.TFrame")
+        bar.grid(row=math.ceil(len(CARE_DEPENDENT_FIELDS) / 2), column=0, columnspan=4, sticky="e", pady=(10, 0))
+        ttk.Button(bar, text="Speichern", command=self.save, style="Primary.TButton").pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="left")
+        configure_two_column_form(frame)
+        prepare_modal_window(self, parent)
 
     def save(self):
         birth_date = self.vars["birth_date"].get().strip()
@@ -710,39 +1104,37 @@ class ApplicationFormDialog(tk.Toplevel):
         super().__init__(parent)
         self.title(f"Antrag ausfüllen - {insurer_label}")
         self.result = None
-        self.resizable(False, False)
+        self.resizable(True, True)
         self.specs = specs
         self.vars = {}
 
-        frame = ttk.Frame(self, padding=12)
-        frame.pack(fill="both", expand=True)
-        ttk.Label(
-            frame,
-            text=f"Die bekannten Daten für {insurer_label} sind bereits eingetragen. Bitte den Rest ergänzen und die PDF erstellen.",
+        _, frame = build_dialog_shell(
+            self,
+            f"Antrag ausfüllen - {insurer_label}",
+            f"Die bekannten Daten für {insurer_label} sind bereits eingetragen. Bitte den Rest ergänzen und anschließend die PDF erstellen.",
             wraplength=620,
-            justify="left",
-        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        )
 
         initial = initial or {}
-        for row, spec in enumerate(specs, start=1):
+        for index, spec in enumerate(specs):
+            row, column_offset = dialog_grid_position(index)
             key = spec["key"]
-            ttk.Label(frame, text=spec["label"]).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=4)
+            ttk.Label(frame, text=spec["label"]).grid(row=row, column=column_offset, sticky="w", padx=(0, 8), pady=4)
             self.vars[key] = tk.StringVar(value=initial.get(key, spec.get("default", "")))
             if spec.get("type") == "combo":
-                widget = ttk.Combobox(frame, textvariable=self.vars[key], values=spec.get("options", []), state="readonly", width=50)
+                widget = ttk.Combobox(frame, textvariable=self.vars[key], values=spec.get("options", []), state="readonly", width=34)
             else:
-                widget = ttk.Entry(frame, textvariable=self.vars[key], width=52)
+                widget = ttk.Entry(frame, textvariable=self.vars[key], width=36)
                 if spec.get("readonly"):
                     widget.configure(state="readonly")
-            widget.grid(row=row, column=1, sticky="ew", pady=4)
+            widget.grid(row=row, column=column_offset + 1, sticky="ew", pady=4, padx=(0, 12 if column_offset == 0 else 0))
 
-        bar = ttk.Frame(frame)
-        bar.grid(row=len(specs) + 1, column=0, columnspan=2, sticky="e", pady=(12, 0))
-        ttk.Button(bar, text="PDF erstellen", command=self.save).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
-        frame.columnconfigure(1, weight=1)
-        self.transient(parent)
-        self.grab_set()
+        bar = ttk.Frame(frame, style="Card.TFrame")
+        bar.grid(row=math.ceil(len(specs) / 2), column=0, columnspan=4, sticky="e", pady=(12, 0))
+        ttk.Button(bar, text="PDF erstellen", command=self.save, style="Primary.TButton").pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="left")
+        configure_two_column_form(frame)
+        prepare_modal_window(self, parent)
 
     def save(self):
         result = {}
@@ -770,39 +1162,41 @@ class SecuritySettingsDialog(tk.Toplevel):
     def __init__(self, parent, initial=None):
         super().__init__(parent)
         self.title("Zugangsschutz")
-        self.resizable(False, False)
+        self.resizable(True, True)
         self.result = None
         initial = initial or {}
 
-        frame = ttk.Frame(self, padding=12)
-        frame.pack(fill="both", expand=True)
+        _, frame = build_dialog_shell(
+            self,
+            "Zugangsschutz",
+            "Hier legst du PIN-Schutz und automatische Sperre für die App fest.",
+        )
 
         self.enabled_var = tk.BooleanVar(value=bool(initial.get("startup_protection", False)))
         self.timeout_var = tk.StringVar(value=str(int(num(initial.get("idle_timeout_minutes", 15)) or 15)))
         self.pin_var = tk.StringVar()
         self.pin_repeat_var = tk.StringVar()
 
-        ttk.Checkbutton(frame, text="PIN-Schutz beim Start aktivieren", variable=self.enabled_var).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        ttk.Checkbutton(frame, text="PIN-Schutz beim Start aktivieren", variable=self.enabled_var, style="Card.TCheckbutton").grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
         ttk.Label(frame, text="Neue PIN").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=4)
-        ttk.Entry(frame, textvariable=self.pin_var, width=24, show="*").grid(row=1, column=1, sticky="ew", pady=4)
-        ttk.Label(frame, text="PIN wiederholen").grid(row=2, column=0, sticky="w", padx=(0, 8), pady=4)
-        ttk.Entry(frame, textvariable=self.pin_repeat_var, width=24, show="*").grid(row=2, column=1, sticky="ew", pady=4)
-        ttk.Label(frame, text="Automatische Sperre nach Minuten").grid(row=3, column=0, sticky="w", padx=(0, 8), pady=4)
-        ttk.Entry(frame, textvariable=self.timeout_var, width=12).grid(row=3, column=1, sticky="w", pady=4)
+        ttk.Entry(frame, textvariable=self.pin_var, width=24, show="*").grid(row=1, column=1, sticky="ew", pady=4, padx=(0, 12))
+        ttk.Label(frame, text="PIN wiederholen").grid(row=1, column=2, sticky="w", padx=(0, 8), pady=4)
+        ttk.Entry(frame, textvariable=self.pin_repeat_var, width=24, show="*").grid(row=1, column=3, sticky="ew", pady=4)
+        ttk.Label(frame, text="Automatische Sperre nach Minuten").grid(row=2, column=0, sticky="w", padx=(0, 8), pady=4)
+        ttk.Entry(frame, textvariable=self.timeout_var, width=12).grid(row=2, column=1, sticky="w", pady=4)
         ttk.Label(
             frame,
             text="Leer gelassene PIN-Felder behalten die bisherige PIN bei. Zum Abschalten den Haken entfernen.",
             wraplength=360,
             justify="left",
-        ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        ).grid(row=3, column=0, columnspan=4, sticky="w", pady=(8, 0))
 
-        bar = ttk.Frame(frame)
-        bar.grid(row=5, column=0, columnspan=2, sticky="e", pady=(12, 0))
-        ttk.Button(bar, text="Speichern", command=self.save).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
-        frame.columnconfigure(1, weight=1)
-        self.transient(parent)
-        self.grab_set()
+        bar = ttk.Frame(frame, style="Card.TFrame")
+        bar.grid(row=4, column=0, columnspan=4, sticky="e", pady=(12, 0))
+        ttk.Button(bar, text="Speichern", command=self.save, style="Primary.TButton").pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="left")
+        configure_two_column_form(frame)
+        prepare_modal_window(self, parent)
 
     def save(self):
         pin = self.pin_var.get().strip()
@@ -830,29 +1224,26 @@ class LockDialog(tk.Toplevel):
     def __init__(self, parent, title, message, allow_cancel=False):
         super().__init__(parent)
         self.title(title)
-        self.resizable(False, False)
+        self.resizable(True, True)
         self.result = None
         self.allow_cancel = allow_cancel
         self.pin_var = tk.StringVar()
 
-        frame = ttk.Frame(self, padding=12)
-        frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text=message, wraplength=360, justify="left").grid(row=0, column=0, columnspan=2, sticky="w")
-        ttk.Label(frame, text="PIN").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=(10, 4))
+        _, frame = build_dialog_shell(self, title, message, wraplength=420)
+        ttk.Label(frame, text="PIN").grid(row=0, column=0, sticky="w", padx=(0, 8), pady=(10, 4))
         entry = ttk.Entry(frame, textvariable=self.pin_var, width=24, show="*")
-        entry.grid(row=1, column=1, sticky="ew", pady=(10, 4))
+        entry.grid(row=0, column=1, sticky="ew", pady=(10, 4))
         entry.focus_set()
 
-        bar = ttk.Frame(frame)
-        bar.grid(row=2, column=0, columnspan=2, sticky="e", pady=(12, 0))
-        ttk.Button(bar, text="Entsperren", command=self.confirm).pack(side="left", padx=(0, 8))
+        bar = ttk.Frame(frame, style="Card.TFrame")
+        bar.grid(row=1, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(bar, text="Entsperren", command=self.confirm, style="Primary.TButton").pack(side="left", padx=(0, 8))
         if allow_cancel:
-            ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
+            ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="left")
         frame.columnconfigure(1, weight=1)
         self.bind("<Return>", lambda _event: self.confirm())
         self.protocol("WM_DELETE_WINDOW", self.destroy if allow_cancel else self.block_close)
-        self.transient(parent)
-        self.grab_set()
+        prepare_modal_window(self, parent, entry, use_grab=True)
 
     def block_close(self):
         pass
@@ -893,7 +1284,7 @@ class DatePickerDialog(tk.Toplevel):
     def __init__(self, parent, initial_date=None):
         super().__init__(parent)
         self.title("Datum wählen")
-        self.resizable(False, False)
+        self.resizable(True, True)
         self.result = None
 
         if initial_date:
@@ -907,22 +1298,20 @@ class DatePickerDialog(tk.Toplevel):
         self.year = current.year
         self.month = current.month
 
-        frame = ttk.Frame(self, padding=12)
-        frame.pack(fill="both", expand=True)
+        _, frame = build_dialog_shell(self, "Datum wählen", "Bitte den gewünschten Kalendertag auswählen.")
 
-        header = ttk.Frame(frame)
+        header = ttk.Frame(frame, style="Card.TFrame")
         header.grid(row=0, column=0, sticky="ew", pady=(0, 8))
-        ttk.Button(header, text="<", width=3, command=self.prev_month).pack(side="left")
+        ttk.Button(header, text="<", width=3, command=self.prev_month, style="Soft.TButton").pack(side="left")
         self.title_var = tk.StringVar()
-        ttk.Label(header, textvariable=self.title_var, width=18, anchor="center").pack(side="left", padx=8)
-        ttk.Button(header, text=">", width=3, command=self.next_month).pack(side="left")
+        ttk.Label(header, textvariable=self.title_var, width=18, anchor="center", style="SectionTitle.TLabel").pack(side="left", padx=8)
+        ttk.Button(header, text=">", width=3, command=self.next_month, style="Soft.TButton").pack(side="left")
 
-        self.calendar_frame = ttk.Frame(frame)
+        self.calendar_frame = ttk.Frame(frame, style="Card.TFrame")
         self.calendar_frame.grid(row=1, column=0)
         self.render_calendar()
 
-        self.transient(parent)
-        self.grab_set()
+        prepare_modal_window(self, parent)
 
     def render_calendar(self):
         for child in self.calendar_frame.winfo_children():
@@ -939,7 +1328,7 @@ class DatePickerDialog(tk.Toplevel):
                 if day == 0:
                     ttk.Label(self.calendar_frame, text="", width=4).grid(row=row_index, column=col_index, padx=1, pady=1)
                 else:
-                    ttk.Button(self.calendar_frame, text=str(day), width=4, command=lambda d=day: self.select_day(d)).grid(row=row_index, column=col_index, padx=1, pady=1)
+                    ttk.Button(self.calendar_frame, text=str(day), width=4, command=lambda d=day: self.select_day(d), style="Calendar.TButton").grid(row=row_index, column=col_index, padx=1, pady=1)
 
     def prev_month(self):
         if self.month == 1:
@@ -966,7 +1355,7 @@ class CompactEntryDialog(tk.Toplevel):
     def __init__(self, parent, hourly_wage, initial=None):
         super().__init__(parent)
         self.title("Monatseintrag")
-        self.resizable(False, False)
+        self.resizable(True, True)
         self.result = None
         self.hourly_wage = hourly_wage
         initial = initial or {}
@@ -975,28 +1364,31 @@ class CompactEntryDialog(tk.Toplevel):
         self.date_var = tk.StringVar(value=initial.get("date", ""))
         self.hours_var = tk.StringVar(value=f"{inferred_hours:.2f}".rstrip("0").rstrip("."))
 
-        frame = ttk.Frame(self, padding=12)
-        frame.pack(fill="both", expand=True)
+        _, frame = build_dialog_shell(
+            self,
+            "Monatseintrag",
+            "Es bleiben nur die wirklich wichtigen Angaben sichtbar. Kosten werden automatisch auf Basis des hinterlegten Stundenlohns berechnet.",
+            wraplength=500,
+        )
 
         ttk.Label(frame, text="Datum").grid(row=0, column=0, sticky="w", padx=(0, 8), pady=4)
-        date_row = ttk.Frame(frame)
+        date_row = ttk.Frame(frame, style="Card.TFrame")
         date_row.grid(row=0, column=1, sticky="ew", pady=4)
         ttk.Entry(date_row, textvariable=self.date_var, width=18).pack(side="left")
-        ttk.Button(date_row, text="Kalender", command=self.pick_date).pack(side="left", padx=(8, 0))
+        ttk.Button(date_row, text="Kalender", command=self.pick_date, style="Soft.TButton").pack(side="left", padx=(8, 0))
 
         ttk.Label(frame, text="Abwesenheit Stunden").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=4)
         ttk.Entry(frame, textvariable=self.hours_var, width=18).grid(row=1, column=1, sticky="w", pady=4)
 
         ttk.Label(frame, text="Kosten werden automatisch berechnet.").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
-        bar = ttk.Frame(frame)
+        bar = ttk.Frame(frame, style="Card.TFrame")
         bar.grid(row=3, column=0, columnspan=2, sticky="e", pady=(12, 0))
-        ttk.Button(bar, text="Speichern", command=self.save).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="left")
+        ttk.Button(bar, text="Speichern", command=self.save, style="Primary.TButton").pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="left")
 
         frame.columnconfigure(1, weight=1)
-        self.transient(parent)
-        self.grab_set()
+        prepare_modal_window(self, parent)
 
     def pick_date(self):
         dialog = DatePickerDialog(self, self.date_var.get().strip())
@@ -1027,22 +1419,18 @@ class StartupDialog(tk.Toplevel):
     def __init__(self, parent, discovered_customers):
         super().__init__(parent)
         self.title("Programmstart")
-        self.resizable(False, False)
+        self.resizable(True, True)
         self.result = None
         self.discovered_customers = discovered_customers
 
-        frame = ttk.Frame(self, padding=14)
-        frame.pack(fill="both", expand=True)
-
-        ttk.Label(frame, text="Kunden aus dem Ordner laden", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        _, frame = build_dialog_shell(
+            self,
+            "Kunden aus dem Ordner laden",
+            "Beim Start kannst du direkt eine vorhandene geschützte Einzelabrechnung öffnen oder mit einer leeren Datei beginnen.",
+            wraplength=560,
+        )
         if discovered_customers:
-            ttk.Label(
-                frame,
-                text="Im Programmordner wurden vorhandene Kunden gefunden. Bitte wähle die gewünschte Einzelabrechnung aus.",
-                wraplength=520,
-                justify="left",
-            ).pack(anchor="w", pady=(6, 10))
-            self.tree = ttk.Treeview(frame, columns=("file", "name", "insurance_number", "year"), show="headings", height=min(10, max(4, len(discovered_customers))))
+            self.tree = ttk.Treeview(frame, columns=("file", "name", "insurance_number", "year"), show="headings", height=min(10, max(4, len(discovered_customers))), style="App.Treeview")
             for col, text, width in [
                 ("file", "Datei", 140),
                 ("name", "Pflegebedürftige Person", 210),
@@ -1063,21 +1451,22 @@ class StartupDialog(tk.Toplevel):
             ttk.Label(
                 frame,
                 text="Im Programmordner wurden keine passenden Kundendateien gefunden. Du kannst trotzdem manuell eine Datei laden oder leer starten.",
+                style="MutedWrap.TLabel",
                 wraplength=520,
                 justify="left",
             ).pack(anchor="w", pady=(6, 12))
 
-        button_col = ttk.Frame(frame)
+        button_col = ttk.Frame(frame, style="Card.TFrame")
         button_col.pack(fill="x", pady=(12, 0))
         if discovered_customers:
-            ttk.Button(button_col, text="Ausgewählten Kunden öffnen", command=self.choose_detected_customer).pack(fill="x", pady=(0, 6))
-        ttk.Button(button_col, text="Geschützte Projektdatei öffnen", command=lambda: self.choose("project")).pack(fill="x", pady=(0, 6))
-        ttk.Button(button_col, text="Excel importieren", command=lambda: self.choose("excel")).pack(fill="x", pady=(0, 6))
-        ttk.Button(button_col, text="Leere Datei starten", command=lambda: self.choose("empty")).pack(fill="x")
+            ttk.Button(button_col, text="Ausgewählten Kunden öffnen", command=self.choose_detected_customer, style="Primary.TButton").pack(fill="x", pady=(0, 6))
+        ttk.Button(button_col, text="Geschützte Projektdatei öffnen", command=lambda: self.choose("project"), style="Soft.TButton").pack(fill="x", pady=(0, 6))
+        ttk.Button(button_col, text="Excel importieren", command=lambda: self.choose("excel"), style="Soft.TButton").pack(fill="x", pady=(0, 6))
+        ttk.Button(button_col, text="Leere Datei starten", command=lambda: self.choose("empty"), style="Soft.TButton").pack(fill="x")
 
         self.protocol("WM_DELETE_WINDOW", lambda: self.choose("empty"))
-        self.transient(parent)
-        self.grab_set()
+        focus_target = getattr(self, "tree", None)
+        prepare_modal_window(self, parent, focus_target)
 
     def choose(self, value):
         self.result = value
@@ -1101,22 +1490,18 @@ class CustomerSelectionDialog(tk.Toplevel):
     def __init__(self, parent, customers):
         super().__init__(parent)
         self.title("Kunde wählen")
-        self.resizable(False, False)
+        self.resizable(True, True)
         self.result = None
         self.customers = customers
 
-        frame = ttk.Frame(self, padding=14)
-        frame.pack(fill="both", expand=True)
+        _, frame = build_dialog_shell(
+            self,
+            "Vorhandene Kunden wählen",
+            "Bitte wähle die Pflegebedürftige Person aus, deren Einzelabrechnung geöffnet werden soll.",
+            wraplength=460,
+        )
 
-        ttk.Label(frame, text="Vorhandene Kunden wählen", font=("Segoe UI", 10, "bold")).pack(anchor="w")
-        ttk.Label(
-            frame,
-            text="Bitte wähle die Pflegebedürftige Person aus, deren Einzelabrechnung geöffnet werden soll.",
-            wraplength=440,
-            justify="left",
-        ).pack(anchor="w", pady=(6, 10))
-
-        self.tree = ttk.Treeview(frame, columns=("name", "insurance_number", "year"), show="headings", height=min(10, max(3, len(customers))))
+        self.tree = ttk.Treeview(frame, columns=("name", "insurance_number", "year"), show="headings", height=min(10, max(3, len(customers))), style="App.Treeview")
         for col, text, width in [
             ("name", "Pflegebedürftige Person", 220),
             ("insurance_number", "Versichertennummer", 160),
@@ -1141,14 +1526,13 @@ class CustomerSelectionDialog(tk.Toplevel):
 
         self.tree.bind("<Double-1>", lambda _event: self.confirm())
 
-        bar = ttk.Frame(frame)
+        bar = ttk.Frame(frame, style="Card.TFrame")
         bar.pack(fill="x", pady=(10, 0))
-        ttk.Button(bar, text="Öffnen", command=self.confirm).pack(side="right")
-        ttk.Button(bar, text="Abbrechen", command=self.destroy).pack(side="right", padx=(0, 8))
+        ttk.Button(bar, text="Öffnen", command=self.confirm, style="Primary.TButton").pack(side="right")
+        ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="right", padx=(0, 8))
 
         self.protocol("WM_DELETE_WINDOW", self.destroy)
-        self.transient(parent)
-        self.grab_set()
+        prepare_modal_window(self, parent, self.tree)
 
     def confirm(self):
         selection = self.tree.selection()
@@ -1164,7 +1548,7 @@ class App(tk.Tk):
         self.title(f"Verhinderungspflege Desktop v{APP_VERSION} | {APP_PUBLISHER}")
         self.geometry("1180x760")
         self.icon_image = None
-        self.data = new_data()
+        self.data = normalize_data(new_data())
         self.current_file = ""
         self.startup_dialog_shown = False
         self.locked = False
@@ -1174,8 +1558,14 @@ class App(tk.Tk):
         self.application_approved_var = tk.BooleanVar(value=False)
         self.base_vars = {k: tk.StringVar() for k in self.data["base"]}
         self.security_settings = self.load_security_settings()
+        self.style = ttk.Style(self)
+        self.current_theme_mode = self.normalize_theme_mode(self.security_settings.get("theme_mode", "light"))
+        self.theme_palette_values = self.theme_palette(self.current_theme_mode)
+        self.theme_slider_var = tk.DoubleVar(value=1.0 if self.current_theme_mode == "dark" else 0.0)
+        self.theme_mode_label_var = tk.StringVar()
         self.build()
         self.set_app_icon()
+        self.apply_theme(self.current_theme_mode, save=False)
         self.load(self.data)
         self.bind_activity_tracking()
         self.after(1000, self.check_idle_lock)
@@ -1186,20 +1576,69 @@ class App(tk.Tk):
         self.rowconfigure(1, weight=1)
         self.build_ribbon()
 
-        info_bar = ttk.Frame(self, padding=(10, 6, 10, 8))
-        info_bar.grid(row=0, column=0, sticky="ew")
-        info_bar.columnconfigure(0, weight=1)
         self.customer_status_var = tk.StringVar(value="Keine Einzelabrechnung aktiv")
-        ttk.Label(info_bar, textvariable=self.customer_status_var).grid(row=0, column=0, sticky="w")
-        ttk.Label(info_bar, textvariable=self.status_var).grid(row=0, column=1, sticky="e")
+        header = ttk.Frame(self, style="Hero.TFrame", padding=(18, 16, 18, 14))
+        header.grid(row=0, column=0, sticky="ew", padx=10, pady=(10, 8))
+        header.columnconfigure(0, weight=1)
+        header.columnconfigure(1, weight=0)
+
+        intro_frame = ttk.Frame(header, style="Hero.TFrame")
+        intro_frame.grid(row=0, column=0, rowspan=2, sticky="w")
+        intro_frame.columnconfigure(1, weight=1)
+
+        header_logo = self.load_header_logo((72, 72))
+        if header_logo is not None:
+            self.header_logo_label = tk.Label(intro_frame, image=header_logo, bd=0, highlightthickness=0)
+            self.header_logo_label.grid(row=0, column=0, rowspan=3, sticky="w", padx=(0, 16))
+
+        ttk.Label(intro_frame, text=f"Verhinderungspflege Desktop v{APP_VERSION}", style="AppTitle.TLabel").grid(row=0, column=1, sticky="w")
+        ttk.Label(
+            intro_frame,
+            text="Windows-Desktop-App für geschützte Einzelabrechnungen, Druckausgaben und Antragsunterlagen.",
+            style="Muted.TLabel",
+        ).grid(row=1, column=1, sticky="w", pady=(4, 0))
+
+        theme_row = ttk.Frame(intro_frame, style="Hero.TFrame")
+        theme_row.grid(row=2, column=1, sticky="w", pady=(12, 0))
+        ttk.Label(theme_row, text="Hell", style="Muted.TLabel").pack(side="left")
+        self.theme_scale = tk.Scale(
+            theme_row,
+            from_=0,
+            to=1,
+            orient="horizontal",
+            resolution=1,
+            showvalue=False,
+            length=74,
+            sliderlength=26,
+            command=self.on_theme_slider_change,
+            variable=self.theme_slider_var,
+            bd=0,
+            highlightthickness=0,
+            relief="flat",
+        )
+        self.theme_scale.pack(side="left", padx=(10, 10))
+        ttk.Label(theme_row, text="Dunkel", style="Muted.TLabel").pack(side="left")
+        ttk.Label(theme_row, textvariable=self.theme_mode_label_var, style="Muted.TLabel").pack(side="left", padx=(12, 0))
+
+        status_card = ttk.Frame(header, style="Toolbar.TFrame", padding=(14, 10))
+        status_card.grid(row=0, column=1, rowspan=2, sticky="e", padx=(18, 0))
+        status_card.columnconfigure(0, weight=1)
+        ttk.Label(status_card, text="Aktiver Kunde", style="SectionTitle.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(status_card, textvariable=self.customer_status_var, style="StatusValue.TLabel", wraplength=360, justify="left").grid(
+            row=1,
+            column=0,
+            sticky="w",
+            pady=(4, 6),
+        )
+        ttk.Label(status_card, textvariable=self.status_var, style="Muted.TLabel", wraplength=360, justify="left").grid(row=2, column=0, sticky="w")
 
         self.main_tabs = ttk.Notebook(self)
         self.main_tabs.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
-        self.tab_base = ttk.Frame(self.main_tabs, padding=12)
-        self.tab_people = ttk.Frame(self.main_tabs, padding=12)
-        self.tab_months = ttk.Frame(self.main_tabs, padding=12)
-        self.tab_summary = ttk.Frame(self.main_tabs, padding=12)
-        self.tab_kpi = ttk.Frame(self.main_tabs, padding=12)
+        self.tab_base = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
+        self.tab_people = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
+        self.tab_months = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
+        self.tab_summary = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
+        self.tab_kpi = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
         self.main_tabs.add(self.tab_base, text="Stammdaten")
         self.main_tabs.add(self.tab_people, text="Personen")
         self.main_tabs.add(self.tab_months, text="Monate")
@@ -1277,6 +1716,7 @@ class App(tk.Tk):
                 [
                     ("Dokumentation", self.open_documentation),
                     ("Druckhinweise", self.show_print_help),
+                    ("Auf Updates prüfen", self.check_for_updates),
                     ("Versionsinfo", self.show_version_info),
                 ],
             ),
@@ -1355,10 +1795,131 @@ class App(tk.Tk):
                 "- Monats-, Quartals- und Jahresauswertungen\n"
                 "- PDF-Ausgabe und Windows-Installation\n"
                 "- DSGVO-Basispaket mit geschützten Projektdateien\n"
-                "- PIN-Schutz, automatische Sperre und Löschfristen"
+                "- PIN-Schutz, automatische Sperre und Löschfristen\n"
+                "- Updateprüfung über GitHub Releases\n"
+                "- Krankenkassen-Register mit offiziellem Verfahrensweg\n"
+                "- Erweiterte Spezialanträge für große Krankenkassen"
             ),
             parent=self,
         )
+
+    def fetch_latest_release_info(self):
+        request = urllib.request.Request(
+            GITHUB_LATEST_RELEASE_API,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": f"{APP_SLUG}/{APP_VERSION}",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def latest_release_download_url(self, release_info):
+        assets = release_info.get("assets") or []
+        preferred_names = [
+            "VerhinderungspflegeDesktopSetup.exe",
+            "VerhinderungspflegeDesktop.exe",
+        ]
+        for preferred in preferred_names:
+            for asset in assets:
+                if (asset.get("name") or "").strip().lower() == preferred.lower():
+                    return asset.get("browser_download_url") or release_info.get("html_url") or GITHUB_RELEASES_URL
+        return release_info.get("html_url") or GITHUB_RELEASES_URL
+
+    def open_web_target(self, target_url, title):
+        try:
+            os.startfile(target_url)
+            return True
+        except OSError as exc:
+            messagebox.showerror(title, f"Der Link konnte nicht geöffnet werden:\n{exc}", parent=self)
+            return False
+
+    def check_for_updates(self):
+        try:
+            release_info = self.fetch_latest_release_info()
+        except urllib.error.HTTPError as exc:
+            details = f"HTTP-Fehler: {exc.code}"
+            if exc.code == 404:
+                details += (
+                    "\n\nDie GitHub-Releases sind derzeit nicht öffentlich erreichbar."
+                    "\nFalls das Repository privat ist, muss es für die Updateprüfung öffentlich gestellt werden."
+                )
+            messagebox.showerror(
+                "Updateprüfung",
+                f"Die Release-Informationen konnten nicht geladen werden.\n{details}",
+                parent=self,
+            )
+            self.status_var.set("Updateprüfung fehlgeschlagen")
+            return
+        except urllib.error.URLError as exc:
+            messagebox.showerror(
+                "Updateprüfung",
+                f"Die Updateprüfung konnte nicht durchgeführt werden:\n{exc.reason}",
+                parent=self,
+            )
+            self.status_var.set("Updateprüfung fehlgeschlagen")
+            return
+        except Exception as exc:
+            messagebox.showerror("Updateprüfung", f"Die Updateprüfung ist fehlgeschlagen:\n{exc}", parent=self)
+            self.status_var.set("Updateprüfung fehlgeschlagen")
+            return
+
+        latest_tag = release_info.get("tag_name") or release_info.get("name") or APP_VERSION
+        latest_version = version_label(latest_tag)
+        current_version = version_label(APP_VERSION)
+        latest_published = release_info.get("published_at") or ""
+        published_text = ""
+        if latest_published:
+            try:
+                published_dt = datetime.fromisoformat(latest_published.replace("Z", "+00:00"))
+                published_text = published_dt.strftime("%d.%m.%Y")
+            except ValueError:
+                published_text = latest_published
+        download_url = self.latest_release_download_url(release_info)
+        release_page = release_info.get("html_url") or GITHUB_RELEASES_URL
+
+        if version_tuple(latest_version) > version_tuple(current_version):
+            lines = [
+                "Es ist eine neuere Version verfügbar.",
+                "",
+                f"Installierte Version: {current_version}",
+                f"Neueste Version: {latest_version}",
+            ]
+            if published_text:
+                lines.append(f"Veröffentlicht am: {published_text}")
+            if messagebox.askyesno("Updateprüfung", "\n".join(lines + ["", "Download jetzt öffnen?"]), parent=self):
+                if self.open_web_target(download_url, "Updateprüfung"):
+                    self.status_var.set(f"Update {latest_version} geöffnet")
+            else:
+                self.status_var.set(f"Update {latest_version} verfügbar")
+            return
+
+        if version_tuple(latest_version) == version_tuple(current_version):
+            lines = [
+                "Die installierte Version ist aktuell.",
+                "",
+                f"Installierte Version: {current_version}",
+                f"GitHub-Release: {latest_version}",
+            ]
+            if published_text:
+                lines.append(f"Veröffentlicht am: {published_text}")
+            if messagebox.askyesno("Updateprüfung", "\n".join(lines + ["", "Release-Seite öffnen?"]), parent=self):
+                if self.open_web_target(release_page, "Updateprüfung"):
+                    self.status_var.set("GitHub-Release geöffnet")
+            else:
+                self.status_var.set("App ist aktuell")
+            return
+
+        messagebox.showinfo(
+            "Updateprüfung",
+            (
+                "Die installierte Version ist neuer als das aktuell veröffentlichte GitHub-Release.\n\n"
+                f"Installierte Version: {current_version}\n"
+                f"GitHub-Release: {latest_version}"
+            ),
+            parent=self,
+        )
+        self.status_var.set("Installierte Version ist neuer als GitHub-Release")
 
     def open_data_folder(self):
         target = self.secure_projects_directory()
@@ -1404,6 +1965,228 @@ class App(tk.Tk):
                 self.iconbitmap(default=str(ico_path))
         except Exception:
             pass
+
+    def normalize_theme_mode(self, mode):
+        if mode == "win11_beta":
+            return "light"
+        if mode in ("light", "dark"):
+            return mode
+        return "light"
+
+    def load_header_logo(self, size=(72, 72)):
+        png_path = resource_path("assets/app_icon.png")
+        if not png_path.exists():
+            self.header_logo_image = None
+            return None
+        try:
+            with PILImage.open(png_path) as source_image:
+                logo_image = source_image.convert("RGBA")
+                resampling = getattr(getattr(PILImage, "Resampling", PILImage), "LANCZOS", PILImage.LANCZOS)
+                logo_image.thumbnail(size, resampling)
+                self.header_logo_image = ImageTk.PhotoImage(logo_image)
+        except Exception:
+            self.header_logo_image = None
+        return self.header_logo_image
+
+    def theme_palette(self, mode):
+        mode = self.normalize_theme_mode(mode)
+        if mode == "dark":
+            return {
+                "mode": "dark",
+                "bg": "#0f172a",
+                "surface": "#111827",
+                "surface_alt": "#172033",
+                "input_bg": "#1e293b",
+                "fg": "#f8fafc",
+                "muted": "#cbd5e1",
+                "accent": "#2563eb",
+                "accent_text": "#ffffff",
+                "border": "#334155",
+                "tree_bg": "#111827",
+                "tree_field_bg": "#111827",
+                "selected_bg": "#1d4ed8",
+                "selected_fg": "#ffffff",
+                "success_bg": "#14532d",
+                "warning_bg": "#78350f",
+                "danger_bg": "#7f1d1d",
+                "signal_fg": "#f8fafc",
+                "scale_trough": "#334155",
+            }
+        return {
+            "mode": "light",
+            "bg": "#eef3f9",
+            "surface": "#ffffff",
+            "surface_alt": "#e7eef7",
+            "input_bg": "#ffffff",
+            "fg": "#0f172a",
+            "muted": "#5b6472",
+            "accent": "#2563eb",
+            "accent_text": "#ffffff",
+            "border": "#cfd8e3",
+            "tree_bg": "#ffffff",
+            "tree_field_bg": "#ffffff",
+            "selected_bg": "#dbeafe",
+            "selected_fg": "#0f172a",
+            "success_bg": "#dcfce7",
+            "warning_bg": "#fef3c7",
+            "danger_bg": "#fee2e2",
+            "signal_fg": "#111827",
+            "scale_trough": "#bfdbfe",
+        }
+
+    def apply_theme(self, mode, save=True):
+        mode = self.normalize_theme_mode(mode)
+        self.current_theme_mode = mode
+        self.theme_palette_values = self.theme_palette(mode)
+        p = self.theme_palette_values
+        try:
+            self.style.theme_use("clam")
+        except Exception:
+            pass
+        self.option_add("*Font", UI_FONT)
+        self.option_add("*Menu.font", UI_FONT)
+        self.configure(bg=p["bg"])
+        self.style.configure(".", font=UI_FONT)
+        self.style.configure("TFrame", background=p["bg"])
+        self.style.configure("TLabel", background=p["bg"], foreground=p["fg"])
+        self.style.configure("App.TFrame", background=p["bg"])
+        self.style.configure("Hero.TFrame", background=p["surface_alt"], relief="flat", borderwidth=0)
+        self.style.configure("Toolbar.TFrame", background=p["surface"], relief="flat", borderwidth=0)
+        self.style.configure("Card.TFrame", background=p["surface"], relief="flat", borderwidth=0)
+        self.style.configure("DialogHost.TFrame", background=p["bg"])
+        self.style.configure("AppTitle.TLabel", background=p["surface_alt"], foreground=p["fg"], font=UI_FONT_TITLE)
+        self.style.configure("PageTitle.TLabel", background=p["surface"], foreground=p["fg"], font=UI_FONT_PAGE)
+        self.style.configure("SectionTitle.TLabel", background=p["surface"], foreground=p["fg"], font=UI_FONT_SECTION)
+        self.style.configure("DialogTitle.TLabel", background=p["surface"], foreground=p["fg"], font=UI_FONT_PAGE)
+        self.style.configure("Muted.TLabel", background=p["surface_alt"], foreground=p["muted"])
+        self.style.configure("MutedWrap.TLabel", background=p["surface"], foreground=p["muted"])
+        self.style.configure("StatusValue.TLabel", background=p["surface"], foreground=p["fg"], font=UI_FONT_BOLD)
+        self.style.configure("CardValue.TLabel", background=p["surface"], foreground=p["fg"], font=UI_FONT_BOLD)
+        self.style.configure(
+            "TButton",
+            padding=(14, 8),
+            background=p["accent"],
+            foreground=p["accent_text"],
+            borderwidth=0,
+            relief="flat",
+            focusthickness=0,
+        )
+        self.style.configure(
+            "Primary.TButton",
+            padding=(14, 8),
+            background=p["accent"],
+            foreground=p["accent_text"],
+            borderwidth=0,
+            relief="flat",
+            focusthickness=0,
+        )
+        self.style.map(
+            "Primary.TButton",
+            background=[
+                ("disabled", p["border"]),
+                ("pressed", self.shade_color(p["accent"], 0.85)),
+                ("active", self.shade_color(p["accent"], 1.08)),
+                ("!disabled", p["accent"]),
+            ],
+            foreground=[
+                ("disabled", p["muted"]),
+                ("pressed", p["accent_text"]),
+                ("active", p["accent_text"]),
+                ("!disabled", p["accent_text"]),
+            ],
+        )
+        self.style.configure(
+            "Soft.TButton",
+            padding=(14, 8),
+            background=p["accent"],
+            foreground=p["accent_text"],
+            borderwidth=0,
+            relief="flat",
+            focusthickness=0,
+        )
+        self.style.map(
+            "Soft.TButton",
+            background=[("disabled", p["border"]), ("pressed", self.shade_color(p["accent"], 0.85)), ("active", self.shade_color(p["accent"], 1.08)), ("!disabled", p["accent"])],
+            foreground=[("disabled", p["muted"]), ("!disabled", p["accent_text"])],
+        )
+        self.style.configure(
+            "Calendar.TButton",
+            padding=(8, 4),
+            background=p["accent"],
+            foreground=p["accent_text"],
+            borderwidth=0,
+            relief="flat",
+            focusthickness=0,
+        )
+        self.style.map(
+            "Calendar.TButton",
+            background=[("disabled", p["border"]), ("pressed", self.shade_color(p["accent"], 0.85)), ("active", self.shade_color(p["accent"], 1.08)), ("!disabled", p["accent"])],
+            foreground=[("disabled", p["muted"]), ("!disabled", p["accent_text"])],
+        )
+        self.style.map(
+            "TButton",
+            background=[("disabled", p["border"]), ("pressed", self.shade_color(p["accent"], 0.85)), ("active", self.shade_color(p["accent"], 1.08)), ("!disabled", p["accent"])],
+            foreground=[("disabled", p["muted"]), ("!disabled", p["accent_text"])],
+        )
+        self.style.configure("TCheckbutton", background=p["bg"], foreground=p["fg"])
+        self.style.configure("Card.TCheckbutton", background=p["surface"], foreground=p["fg"], padding=(0, 8))
+        self.style.map("TCheckbutton", foreground=[("disabled", p["muted"]), ("!disabled", p["fg"])])
+        self.style.map("Card.TCheckbutton", foreground=[("disabled", p["muted"]), ("!disabled", p["fg"])])
+        self.style.configure("TLabelframe", background=p["bg"], foreground=p["fg"])
+        self.style.configure("TLabelframe.Label", background=p["bg"], foreground=p["fg"])
+        self.style.configure("TNotebook", background=p["bg"], borderwidth=0)
+        self.style.configure("TNotebook.Tab", padding=(18, 10), background=p["surface_alt"], foreground=p["muted"])
+        self.style.map("TNotebook.Tab", background=[("selected", p["surface"]), ("active", p["surface_alt"])], foreground=[("selected", p["fg"])])
+        self.style.configure("TEntry", fieldbackground=p["input_bg"], background=p["input_bg"], foreground=p["fg"], borderwidth=0, relief="flat", padding=6)
+        self.style.configure("TCombobox", fieldbackground=p["input_bg"], background=p["input_bg"], foreground=p["fg"], borderwidth=0, relief="flat", padding=6, arrowsize=16)
+        self.style.map("TCombobox", fieldbackground=[("readonly", p["input_bg"])], background=[("readonly", p["input_bg"])], foreground=[("readonly", p["fg"])], arrowcolor=[("readonly", p["fg"])])
+        self.style.configure(
+            "App.Treeview",
+            rowheight=30,
+            background=p["tree_bg"],
+            fieldbackground=p["tree_field_bg"],
+            foreground=p["fg"],
+            borderwidth=1,
+        )
+        self.style.configure("App.Treeview.Heading", background=p["surface_alt"], foreground=p["fg"], relief="flat", padding=(8, 8))
+        self.style.map("App.Treeview", background=[("selected", p["selected_bg"])], foreground=[("selected", p["selected_fg"])])
+        self.style.configure("Treeview", rowheight=30, background=p["tree_bg"], fieldbackground=p["tree_field_bg"], foreground=p["fg"])
+        self.style.configure("Treeview.Heading", background=p["surface_alt"], foreground=p["fg"], relief="flat")
+        self.style.map("Treeview", background=[("selected", p["selected_bg"])], foreground=[("selected", p["selected_fg"])])
+        if hasattr(self, "theme_scale"):
+            self.theme_scale.configure(
+                bg=p["surface_alt"],
+                activebackground=p["accent"],
+                troughcolor=p["scale_trough"],
+                highlightbackground=p["surface_alt"],
+            )
+            self.theme_slider_var.set(1.0 if mode == "dark" else 0.0)
+        if hasattr(self, "theme_mode_label_var"):
+            self.theme_mode_label_var.set("Dunkel" if mode == "dark" else "Hell")
+        if hasattr(self, "header_logo_label"):
+            self.header_logo_label.configure(bg=p["surface_alt"], activebackground=p["surface_alt"])
+        if hasattr(self, "quarter_alert_label"):
+            self.quarter_alert_label.configure(borderwidth=0, relief="flat")
+        if save:
+            self.security_settings["theme_mode"] = mode
+            self.save_security_settings()
+        if hasattr(self, "kpi_tree"):
+            self.update_kpi_dashboard()
+        if hasattr(self, "quarter_chart_canvas"):
+            self.update_quarter_budget_chart()
+
+    def set_theme_mode(self, mode):
+        normalized = self.normalize_theme_mode(mode)
+        self.apply_theme(normalized)
+        self.status_var.set(f"{'Dunkel' if normalized == 'dark' else 'Hell'}-Modus aktiv")
+
+    def on_theme_slider_change(self, value):
+        target_mode = "dark" if float(value) >= 0.5 else "light"
+        if target_mode != self.current_theme_mode:
+            self.set_theme_mode(target_mode)
+
+    def apply_theme_to_widget_tree(self, widget):
+        return
         try:
             if png_path.exists():
                 self.icon_image = tk.PhotoImage(file=str(png_path))
@@ -1411,35 +2194,27 @@ class App(tk.Tk):
         except Exception:
             pass
 
-    def build_base_tab(self):
-        labels = {
-            "year": "Abrechnungsjahr",
-            "insured_person": "Pflegebedürftige Person",
-            "insurance_number": "Versichertennummer",
-            "replacement_person": "Ersatzpflegeperson",
-            "reason": "Grund der Abwesenheit",
-            "relationship": "Beziehung zum Versicherten",
-            "residence": "Wohnort",
-            "hourly_wage": "Stundenlohn in EUR",
-        }
-        for i, key in enumerate(labels):
-            ttk.Label(self.tab_base, text=labels[key]).grid(row=i, column=0, sticky="w", pady=6, padx=(0, 10))
-            ttk.Entry(self.tab_base, textvariable=self.base_vars[key], width=50).grid(row=i, column=1, sticky="ew", pady=6)
-        ttk.Button(self.tab_base, text="Änderungen übernehmen", command=self.apply_base).grid(
-            row=len(labels), column=1, sticky="e", pady=(12, 0)
-        )
-        self.tab_base.columnconfigure(1, weight=1)
-
     def build_people_tab(self):
         self.tab_people.columnconfigure(0, weight=1)
-        self.tab_people.rowconfigure(0, weight=1)
+        self.tab_people.rowconfigure(1, weight=1)
+
+        people_header = ttk.Frame(self.tab_people, style="Card.TFrame", padding=(18, 16))
+        people_header.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        ttk.Label(people_header, text="Personenverwaltung", style="PageTitle.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(
+            people_header,
+            text="Hier pflegst du Ersatzpflegekräfte, Pflegepersonen und pflegebedürftige Personen für den aktuell gewählten Kunden.",
+            style="MutedWrap.TLabel",
+            wraplength=980,
+            justify="left",
+        ).grid(row=1, column=0, sticky="w", pady=(6, 0))
 
         people_tabs = ttk.Notebook(self.tab_people)
-        people_tabs.grid(row=0, column=0, sticky="nsew")
+        people_tabs.grid(row=1, column=0, sticky="nsew")
 
-        rep_tab = ttk.Frame(people_tabs, padding=8)
-        ins_tab = ttk.Frame(people_tabs, padding=8)
-        dep_tab = ttk.Frame(people_tabs, padding=8)
+        rep_tab = ttk.Frame(people_tabs, style="Card.TFrame", padding=12)
+        ins_tab = ttk.Frame(people_tabs, style="Card.TFrame", padding=12)
+        dep_tab = ttk.Frame(people_tabs, style="Card.TFrame", padding=12)
         people_tabs.add(rep_tab, text="Ersatzpflegeperson")
         people_tabs.add(ins_tab, text="Pflegeperson")
         people_tabs.add(dep_tab, text="Pflegebedürftige Person")
@@ -1448,39 +2223,40 @@ class App(tk.Tk):
             tab.columnconfigure(0, weight=1)
             tab.rowconfigure(0, weight=1)
 
-        self.rep_tree = ttk.Treeview(rep_tab, columns=("name", "street", "house_number", "postal_code", "city", "signature"), show="headings")
+        self.rep_tree = ttk.Treeview(rep_tab, columns=("name", "street", "house_number", "postal_code", "city", "signature"), show="headings", style="App.Treeview")
         for col, text, width in [("name", "Name", 160), ("street", "Strasse", 170), ("house_number", "Hausnummer", 100), ("postal_code", "PLZ", 90), ("city", "Ort", 150), ("signature", "Unterschrift", 110)]:
             self.rep_tree.heading(col, text=text)
             self.rep_tree.column(col, width=width, anchor="w")
         self.rep_tree.grid(row=0, column=0, sticky="nsew")
         self.rep_tree.bind("<<TreeviewSelect>>", lambda _event: self.update_rep_signature_status())
 
-        rep_buttons = ttk.Frame(rep_tab)
+        rep_buttons = ttk.Frame(rep_tab, style="Card.TFrame")
         rep_buttons.grid(row=1, column=0, sticky="ew", pady=(8, 0))
-        ttk.Button(rep_buttons, text="Hinzufügen", command=self.add_rep).pack(side="left")
-        ttk.Button(rep_buttons, text="Bearbeiten", command=self.edit_rep).pack(side="left", padx=(8, 0))
-        ttk.Button(rep_buttons, text="Löschen", command=self.del_rep).pack(side="left", padx=(8, 0))
-        ttk.Button(rep_buttons, text="Unterschrift hinterlegen", command=self.set_rep_signature).pack(side="left", padx=(8, 0))
-        ttk.Button(rep_buttons, text="Unterschrift löschen", command=self.clear_rep_signature).pack(side="left", padx=(8, 0))
+        ttk.Button(rep_buttons, text="Hinzufügen", command=self.add_rep, style="Primary.TButton").pack(side="left")
+        ttk.Button(rep_buttons, text="Bearbeiten", command=self.edit_rep, style="Soft.TButton").pack(side="left", padx=(8, 0))
+        ttk.Button(rep_buttons, text="Löschen", command=self.del_rep, style="Soft.TButton").pack(side="left", padx=(8, 0))
+        ttk.Button(rep_buttons, text="Unterschrift hinterlegen", command=self.set_rep_signature, style="Soft.TButton").pack(side="left", padx=(8, 0))
+        ttk.Button(rep_buttons, text="Unterschrift löschen", command=self.clear_rep_signature, style="Soft.TButton").pack(side="left", padx=(8, 0))
         self.rep_signature_var = tk.StringVar(value="Keine Ersatzpflegekraft ausgewählt")
-        ttk.Label(rep_tab, textvariable=self.rep_signature_var).grid(row=2, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(rep_tab, textvariable=self.rep_signature_var, style="MutedWrap.TLabel", wraplength=980, justify="left").grid(row=2, column=0, sticky="w", pady=(8, 0))
 
-        self.ins_tree = ttk.Treeview(ins_tab, columns=("name", "street", "house_number", "postal_code", "city"), show="headings")
+        self.ins_tree = ttk.Treeview(ins_tab, columns=("name", "street", "house_number", "postal_code", "city"), show="headings", style="App.Treeview")
         for col, text, width in [("name", "Name", 180), ("street", "Strasse", 180), ("house_number", "Hausnummer", 100), ("postal_code", "PLZ", 90), ("city", "Ort", 180)]:
             self.ins_tree.heading(col, text=text)
             self.ins_tree.column(col, width=width, anchor="w")
         self.ins_tree.grid(row=0, column=0, sticky="nsew")
 
-        ins_buttons = ttk.Frame(ins_tab)
+        ins_buttons = ttk.Frame(ins_tab, style="Card.TFrame")
         ins_buttons.grid(row=1, column=0, sticky="ew", pady=(8, 0))
-        ttk.Button(ins_buttons, text="Hinzufügen", command=self.add_ins).pack(side="left")
-        ttk.Button(ins_buttons, text="Bearbeiten", command=self.edit_ins).pack(side="left", padx=(8, 0))
-        ttk.Button(ins_buttons, text="Löschen", command=self.del_ins).pack(side="left", padx=(8, 0))
+        ttk.Button(ins_buttons, text="Hinzufügen", command=self.add_ins, style="Primary.TButton").pack(side="left")
+        ttk.Button(ins_buttons, text="Bearbeiten", command=self.edit_ins, style="Soft.TButton").pack(side="left", padx=(8, 0))
+        ttk.Button(ins_buttons, text="Löschen", command=self.del_ins, style="Soft.TButton").pack(side="left", padx=(8, 0))
 
         self.dep_tree = ttk.Treeview(
             dep_tab,
             columns=("name", "insurance_number", "health_insurance", "birth_date", "care_level", "street", "house_number", "postal_code", "city", "bank", "bic", "iban"),
             show="headings",
+            style="App.Treeview",
         )
         for col, text, width in [
             ("name", "Name", 130),
@@ -1500,31 +2276,45 @@ class App(tk.Tk):
             self.dep_tree.column(col, width=width, anchor="w")
         self.dep_tree.grid(row=0, column=0, sticky="nsew")
 
-        dep_buttons = ttk.Frame(dep_tab)
+        dep_buttons = ttk.Frame(dep_tab, style="Card.TFrame")
         dep_buttons.grid(row=1, column=0, sticky="ew", pady=(8, 0))
-        ttk.Button(dep_buttons, text="Hinzufügen", command=self.add_dep).pack(side="left")
-        ttk.Button(dep_buttons, text="Bearbeiten", command=self.edit_dep).pack(side="left", padx=(8, 0))
-        ttk.Button(dep_buttons, text="Löschen", command=self.del_dep).pack(side="left", padx=(8, 0))
-        ttk.Button(dep_buttons, text="Als Abrechnung öffnen", command=self.open_selected_customer).pack(side="left", padx=(8, 0))
+        ttk.Button(dep_buttons, text="Hinzufügen", command=self.add_dep, style="Primary.TButton").pack(side="left")
+        ttk.Button(dep_buttons, text="Bearbeiten", command=self.edit_dep, style="Soft.TButton").pack(side="left", padx=(8, 0))
+        ttk.Button(dep_buttons, text="Löschen", command=self.del_dep, style="Soft.TButton").pack(side="left", padx=(8, 0))
+        ttk.Button(dep_buttons, text="Als Abrechnung öffnen", command=self.open_selected_customer, style="Soft.TButton").pack(side="left", padx=(8, 0))
         self.dep_tree.bind("<Double-1>", lambda _event: self.open_selected_customer())
 
     def build_month_tab(self):
         self.tab_months.columnconfigure(0, weight=1)
         self.tab_months.rowconfigure(1, weight=1)
-        top = ttk.Frame(self.tab_months)
+        top = ttk.Frame(self.tab_months, style="Card.TFrame", padding=(18, 16))
         top.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        top.columnconfigure(5, weight=1)
+        ttk.Label(top, text="Monatserfassung", style="PageTitle.TLabel").grid(row=0, column=0, columnspan=6, sticky="w")
+        ttk.Label(
+            top,
+            text="Monatseinträge, automatische Kostenberechnung und PDF-Abrechnung für den aktuell ausgewählten Kunden.",
+            style="MutedWrap.TLabel",
+            wraplength=980,
+            justify="left",
+        ).grid(row=1, column=0, columnspan=6, sticky="w", pady=(6, 12))
         self.month_customer_label = ttk.Label(top, text="")
-        self.month_customer_label.pack(side="left", padx=(0, 16))
-        ttk.Label(top, text="Monat").pack(side="left")
+        self.month_customer_label.grid(row=2, column=0, sticky="w", padx=(0, 16))
+        ttk.Label(top, text="Monat").grid(row=2, column=1, sticky="w")
         box = ttk.Combobox(top, textvariable=self.month_var, values=list(MONTHS.values()), state="readonly", width=18)
-        box.pack(side="left", padx=(8, 0))
+        box.grid(row=2, column=2, sticky="w", padx=(8, 0))
         box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_month())
-        ttk.Button(top, text="Hinzufügen", command=self.add_month_row).pack(side="left", padx=(12, 0))
-        ttk.Button(top, text="Bearbeiten", command=self.edit_month_row).pack(side="left", padx=(8, 0))
-        ttk.Button(top, text="Löschen", command=self.del_month_row).pack(side="left", padx=(8, 0))
-        ttk.Button(top, text="Abrechnung drucken", command=self.print_month).pack(side="left", padx=(8, 0))
+        ttk.Button(top, text="Hinzufügen", command=self.add_month_row, style="Primary.TButton").grid(row=2, column=3, sticky="w", padx=(12, 0))
+        ttk.Button(top, text="Bearbeiten", command=self.edit_month_row, style="Soft.TButton").grid(row=2, column=4, sticky="w", padx=(8, 0))
+        ttk.Button(top, text="Löschen", command=self.del_month_row, style="Soft.TButton").grid(row=2, column=5, sticky="w", padx=(8, 0))
+        ttk.Button(top, text="Abrechnung drucken", command=self.print_month, style="Soft.TButton").grid(row=2, column=6, sticky="e", padx=(8, 0))
 
-        self.month_tree = ttk.Treeview(self.tab_months, columns=("date", "hours", "cost", "remaining_budget", "remaining_days"), show="headings")
+        month_table_card = ttk.Frame(self.tab_months, style="Card.TFrame", padding=12)
+        month_table_card.grid(row=1, column=0, sticky="nsew")
+        month_table_card.columnconfigure(0, weight=1)
+        month_table_card.rowconfigure(0, weight=1)
+
+        self.month_tree = ttk.Treeview(month_table_card, columns=("date", "hours", "cost", "remaining_budget", "remaining_days"), show="headings", style="App.Treeview")
         for col, text, width in [
             ("date", "Datum", 110),
             ("hours", "Stunden", 110),
@@ -1534,14 +2324,22 @@ class App(tk.Tk):
         ]:
             self.month_tree.heading(col, text=text)
             self.month_tree.column(col, width=width, anchor="center")
-        self.month_tree.grid(row=1, column=0, sticky="nsew")
+        self.month_tree.grid(row=0, column=0, sticky="nsew")
 
     def build_summary_tab(self):
         self.tab_summary.columnconfigure(0, weight=1)
         self.tab_summary.rowconfigure(1, weight=1)
-        self.summary_customer_label = ttk.Label(self.tab_summary, text="")
-        self.summary_customer_label.grid(row=0, column=0, sticky="w", pady=(0, 8))
-        self.summary_tree = ttk.Treeview(self.tab_summary, columns=("month", "hours", "cost", "remaining_budget", "remaining_days"), show="headings")
+        summary_header = ttk.Frame(self.tab_summary, style="Card.TFrame", padding=(18, 16))
+        summary_header.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        ttk.Label(summary_header, text="Jahresübersicht", style="PageTitle.TLabel").grid(row=0, column=0, sticky="w")
+        self.summary_customer_label = ttk.Label(summary_header, text="", style="MutedWrap.TLabel", wraplength=980, justify="left")
+        self.summary_customer_label.grid(row=1, column=0, sticky="w", pady=(6, 0))
+
+        summary_card = ttk.Frame(self.tab_summary, style="Card.TFrame", padding=12)
+        summary_card.grid(row=1, column=0, sticky="nsew")
+        summary_card.columnconfigure(0, weight=1)
+        summary_card.rowconfigure(0, weight=1)
+        self.summary_tree = ttk.Treeview(summary_card, columns=("month", "hours", "cost", "remaining_budget", "remaining_days"), show="headings", style="App.Treeview")
         for col, text, width in [
             ("month", "Monat", 120),
             ("hours", "Stunden", 120),
@@ -1551,20 +2349,29 @@ class App(tk.Tk):
         ]:
             self.summary_tree.heading(col, text=text)
             self.summary_tree.column(col, width=width, anchor="center")
-        self.summary_tree.grid(row=1, column=0, sticky="nsew")
-        ttk.Button(self.tab_summary, text="Jahresansicht drucken", command=self.print_year).grid(row=2, column=0, sticky="e", pady=(8, 0))
+        self.summary_tree.grid(row=0, column=0, sticky="nsew")
+        ttk.Button(self.tab_summary, text="Jahresansicht drucken", command=self.print_year, style="Primary.TButton").grid(row=2, column=0, sticky="e", pady=(8, 0))
 
     def build_kpi_tab(self):
         self.tab_kpi.columnconfigure(0, weight=1)
         self.tab_kpi.rowconfigure(2, weight=1)
-        self.kpi_customer_label = ttk.Label(self.tab_kpi, text="")
-        self.kpi_customer_label.grid(row=0, column=0, sticky="w", pady=(0, 8))
+        kpi_header = ttk.Frame(self.tab_kpi, style="Card.TFrame", padding=(18, 16))
+        kpi_header.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        ttk.Label(kpi_header, text="KPI-Dashboard", style="PageTitle.TLabel").grid(row=0, column=0, sticky="w")
+        self.kpi_customer_label = ttk.Label(kpi_header, text="", style="MutedWrap.TLabel", wraplength=980, justify="left")
+        self.kpi_customer_label.grid(row=1, column=0, sticky="w", pady=(6, 0))
         ttk.Label(
-            self.tab_kpi,
+            kpi_header,
             text="Hier werden die KPI-Werte des aktuell geöffneten Kunden zentral angezeigt.",
+            style="MutedWrap.TLabel",
             justify="left",
-        ).grid(row=1, column=0, sticky="w", pady=(0, 10))
-        self.kpi_tree = ttk.Treeview(self.tab_kpi, columns=("kpi", "actual", "target", "status", "detail"), show="headings", height=10)
+        ).grid(row=2, column=0, sticky="w", pady=(8, 0))
+
+        kpi_card = ttk.Frame(self.tab_kpi, style="Card.TFrame", padding=12)
+        kpi_card.grid(row=2, column=0, sticky="nsew")
+        kpi_card.columnconfigure(0, weight=1)
+        kpi_card.rowconfigure(0, weight=1)
+        self.kpi_tree = ttk.Treeview(kpi_card, columns=("kpi", "actual", "target", "status", "detail"), show="headings", height=10, style="App.Treeview")
         for col, text, width in [
             ("kpi", "KPI", 260),
             ("actual", "Ist", 180),
@@ -1574,9 +2381,11 @@ class App(tk.Tk):
         ]:
             self.kpi_tree.heading(col, text=text)
             self.kpi_tree.column(col, width=width, anchor="w" if col != "status" else "center")
-        self.kpi_tree.grid(row=2, column=0, sticky="nsew")
+        self.kpi_tree.grid(row=0, column=0, sticky="nsew")
 
     def current_customer_id(self):
+        if not self.data.get("customers"):
+            self.data = normalize_data(self.data)
         current_id = self.data.get("current_customer_id", "")
         if current_id and current_id in self.data["customers"]:
             return current_id
@@ -1626,6 +2435,7 @@ class App(tk.Tk):
             "idle_timeout_minutes": 15,
             "pin_hash": "",
             "pin_salt": "",
+            "theme_mode": "light",
         }
 
     def load_security_settings(self):
@@ -1918,7 +2728,7 @@ class App(tk.Tk):
             name = (base.get("insured_person", "") or "Unbenannte Person").strip()
             insurance_number = (base.get("insurance_number", "") or "").strip()
             year = int(num(base.get("year", datetime.now().year)) or datetime.now().year)
-            is_placeholder = customer_id == "kunde" and not insurance_number and name == "Unbenannte Person"
+            is_placeholder = customer_key(name, insurance_number) == "kunde" and not insurance_number and name == "Unbenannte Person"
             if (not name and not insurance_number) or is_placeholder:
                 continue
             choices.append(
@@ -1929,7 +2739,7 @@ class App(tk.Tk):
                     "year": year,
                 }
             )
-        choices.sort(key=lambda item: (item["name"].lower(), item["insurance_number"]))
+        choices.sort(key=lambda item: (item["name"].lower(), item["insurance_number"], -item["year"]))
         return choices
 
     def discover_project_customers(self):
@@ -2031,16 +2841,15 @@ class App(tk.Tk):
             self.status_var.set("Leere Datei gestartet")
 
     def update_customer_labels(self):
-        label = f"Aktive Einzelabrechnung: {self.current_customer_label()}"
+        year = self.current_base().get("year", datetime.now().year)
+        label = f"Aktive Einzelabrechnung: {self.current_customer_label()} | Abrechnungsjahr: {year}"
         self.customer_status_var.set(label)
         if hasattr(self, "month_customer_label"):
             self.month_customer_label.configure(text=label)
         if hasattr(self, "summary_customer_label"):
-            year = self.current_base().get("year", datetime.now().year)
-            self.summary_customer_label.configure(text=f"{label} | Abrechnungsjahr: {year}")
+            self.summary_customer_label.configure(text=label)
         if hasattr(self, "kpi_customer_label"):
-            year = self.current_base().get("year", datetime.now().year)
-            self.kpi_customer_label.configure(text=f"{label} | Abrechnungsjahr: {year}")
+            self.kpi_customer_label.configure(text=label)
         self.update_privacy_status_label()
         self.update_retention_status_label()
 
@@ -2048,15 +2857,35 @@ class App(tk.Tk):
         self.data["base"] = deepcopy(self.current_base())
         self.data["months"] = deepcopy(self.current_months())
 
-    def ensure_customer_record(self, insured_person, insurance_number=""):
-        cid = customer_key(insured_person, insurance_number)
+    def billing_year_value(self):
+        raw_value = self.base_vars.get("year").get() if hasattr(self, "base_vars") and "year" in self.base_vars else ""
+        return int(num(raw_value) or self.current_base().get("year", datetime.now().year) or datetime.now().year)
+
+    def customer_record_id(self, insured_person, insurance_number="", year=None):
+        resolved_year = int(num(year) or datetime.now().year)
+        return customer_year_key(insured_person, insurance_number, resolved_year)
+
+    def matching_customer_ids(self, insured_person, insurance_number=""):
+        person_id = customer_key(insured_person, insurance_number)
+        matches = []
+        for customer_id, record in self.data.get("customers", {}).items():
+            base = record.get("base", {})
+            if customer_key(base.get("insured_person", ""), base.get("insurance_number", "")) == person_id:
+                matches.append(customer_id)
+        return matches
+
+    def ensure_customer_record(self, insured_person, insurance_number="", year=None):
+        resolved_year = int(num(year) or datetime.now().year)
+        cid = self.customer_record_id(insured_person, insurance_number, resolved_year)
         if cid not in self.data["customers"]:
             self.data["customers"][cid] = customer_record_template(insured_person, insurance_number)
+            self.data["customers"][cid]["base"]["year"] = resolved_year
         else:
             if insured_person:
                 self.data["customers"][cid]["base"]["insured_person"] = insured_person
             if insurance_number:
                 self.data["customers"][cid]["base"]["insurance_number"] = insurance_number
+            self.data["customers"][cid]["base"]["year"] = resolved_year
         return cid
 
     def switch_customer(self, customer_id):
@@ -2081,6 +2910,7 @@ class App(tk.Tk):
         self.application_approved_var.set(bool(current_base.get("application_approved", False)))
         self.update_base_lists()
         self.update_hourly_wage_label()
+        self.update_insurer_status_label()
         self.update_customer_labels()
 
     def load(self, data):
@@ -2483,6 +3313,25 @@ class App(tk.Tk):
             if not current_base.get("home_care_last_6_months", "").strip():
                 missing.append("Pflege in häuslicher Umgebung in den letzten 6 Monaten")
 
+        special_config = self.special_application_config(insurer_label)
+        if special_config:
+            for field in special_config.get("extra_fields", []):
+                key = field["key"]
+                if key == "birth_date":
+                    if not dependent.get("birth_date", "").strip():
+                        missing.append("Geburtsdatum der pflegebedürftigen Person")
+                    elif not self.parse_date_value(dependent.get("birth_date", "")):
+                        missing.append("Geburtsdatum der pflegebedürftigen Person im Format TT.MM.JJJJ")
+                elif key == "dependent_address":
+                    if not dependent.get("street", "").strip():
+                        missing.append("Straße der pflegebedürftigen Person")
+                    if not dependent.get("house_number", "").strip():
+                        missing.append("Hausnummer der pflegebedürftigen Person")
+                    if not dependent.get("postal_code", "").strip():
+                        missing.append("PLZ der pflegebedürftigen Person")
+                    if not dependent.get("city", "").strip():
+                        missing.append("Ort der pflegebedürftigen Person")
+
         if missing:
             return {"missing": missing}
 
@@ -2521,6 +3370,65 @@ class App(tk.Tk):
     def insurer_key(self, insurer_label):
         return (insurer_label or "").strip().casefold()
 
+    def insurer_registry_entry(self, insurer_label):
+        key = self.insurer_key(insurer_label)
+        entry = INSURER_REGISTRY.get(key)
+        if entry:
+            return entry
+        if insurer_label:
+            return {
+                "label": insurer_label,
+                "mode": "internal_draft",
+                "summary": "Interner Antragsentwurf in der App",
+                "detail": (
+                    "Für diese Krankenkasse ist noch kein einzeln recherchierter offizieller Verfahrensweg hinterlegt. "
+                    "Die App kann einen allgemeinen Entwurf mit den bereits gepflegten Daten erstellen."
+                ),
+                "source_name": "",
+                "source_url": "",
+            }
+        return {
+            "label": "",
+            "mode": "missing",
+            "summary": "Keine Krankenkasse ausgewählt",
+            "detail": "Bitte zuerst bei der pflegebedürftigen Person eine Krankenkasse auswählen.",
+            "source_name": "",
+            "source_url": "",
+        }
+
+    def special_application_config(self, insurer_label):
+        return SPECIAL_APPLICATION_CONFIGS.get(self.insurer_key(insurer_label))
+
+    def update_insurer_status_label(self):
+        if not hasattr(self, "insurer_status_label"):
+            return
+        insurer_label = self.current_health_insurance()
+        entry = self.insurer_registry_entry(insurer_label)
+        if not insurer_label:
+            self.insurer_status_label.configure(text="Krankenkassenweg: Bitte zuerst bei der pflegebedürftigen Person eine Krankenkasse auswählen.")
+            return
+        source = f" | Quelle: {entry['source_name']}" if entry.get("source_name") else ""
+        self.insurer_status_label.configure(
+            text=f"Krankenkassenweg für {insurer_label}: {entry['summary']} | {entry['detail']}{source}"
+        )
+
+    def open_current_insurer_source(self):
+        insurer_label = self.current_health_insurance()
+        entry = self.insurer_registry_entry(insurer_label)
+        source_url = entry.get("source_url", "")
+        if not source_url:
+            messagebox.showinfo(
+                "Krankenkassenweg",
+                (
+                    f"Für {insurer_label or 'die ausgewählte Krankenkasse'} ist aktuell keine direkte offizielle "
+                    "Quelle im Register hinterlegt."
+                ),
+                parent=self,
+            )
+            return
+        if self.open_web_target(source_url, "Krankenkassenweg"):
+            self.status_var.set(f"Offizieller Krankenkassenweg geöffnet: {entry.get('label', insurer_label)}")
+
     def application_form_specs(self, insurer_label):
         common = [
             {"key": "insured_person", "label": "Pflegebedürftige Person", "readonly": True, "required": True},
@@ -2544,6 +3452,7 @@ class App(tk.Tk):
             {"key": "total_hours", "label": "Stunden gesamt", "required": True},
             {"key": "total_cost", "label": "Kosten gesamt in EUR", "required": True},
         ]
+        special_config = self.special_application_config(insurer_label)
         if self.insurer_key(insurer_label) == "vivida bkk":
             common[7]["options"] = ["Stundenweise Verhinderungspflege", "Tageweise Verhinderungspflege"]
             common[2:2] = [
@@ -2556,6 +3465,8 @@ class App(tk.Tk):
                     {"key": "short_term_care_transfer", "label": "Übertrag aus Kurzzeitpflege in EUR", "required": True},
                 ]
             )
+        elif special_config:
+            common[2:2] = special_config.get("extra_fields", [])
         return common
 
     def build_application_form_defaults(self, insurer_label, context):
@@ -2578,6 +3489,9 @@ class App(tk.Tk):
             "shared_household": self.bool_text(self.residence_is_shared()),
             "total_hours": self.fmt(context["total_hours"]),
             "total_cost": self.money_fmt(context["total_cost"]).replace(" EUR", ""),
+            "birth_date": dependent.get("birth_date", ""),
+            "dependent_address": f"{self.join_address_line(dependent)}, {self.join_postal_city(dependent)}".strip(", "),
+            "dependent_phone": "",
         }
         if self.insurer_key(insurer_label) == "vivida bkk":
             defaults.update(
@@ -2596,6 +3510,55 @@ class App(tk.Tk):
         if not insurer_label:
             messagebox.showinfo("Antrag", "Bitte zuerst bei der pflegebedürftigen Person eine Krankenkasse auswählen.", parent=self)
             return
+        entry = self.insurer_registry_entry(insurer_label)
+        mode = entry.get("mode")
+        if mode == "regional_external":
+            if messagebox.askyesno(
+                "Antrag",
+                (
+                    f"Für {insurer_label} wird laut Register zuerst die regionale AOK über Postleitzahl oder Auswahl ermittelt.\n\n"
+                    "Offizielle AOK-Seite jetzt öffnen?"
+                ),
+                parent=self,
+            ):
+                self.open_current_insurer_source()
+            return
+        if mode == "reimbursement_external":
+            if messagebox.askyesno(
+                "Antrag",
+                (
+                    f"Für {insurer_label} ist laut offiziellem Weg in der Regel keine Vorab-Beantragung nötig.\n"
+                    "Die Leistung wird meist nachträglich über Abrechnung oder Nachweise eingereicht.\n\n"
+                    "Offizielle TK-Seite jetzt öffnen?"
+                ),
+                parent=self,
+            ):
+                self.open_current_insurer_source()
+            return
+        if mode == "official_pdf_external":
+            if messagebox.askyesno(
+                "Antrag",
+                (
+                    f"Für {insurer_label} ist im Register ein offizielles externes Formular hinterlegt.\n\n"
+                    "Offizielle Quelle jetzt öffnen?"
+                ),
+                parent=self,
+            ):
+                self.open_current_insurer_source()
+            return
+        if mode == "homepage_external_with_draft":
+            open_official = messagebox.askyesno(
+                "Antrag",
+                (
+                    f"Für {insurer_label} ist die offizielle Kassen-Homepage hinterlegt.\n\n"
+                    "Ja = offiziellen Kassenweg öffnen\n"
+                    "Nein = internen Entwurf in der App ausfüllen"
+                ),
+                parent=self,
+            )
+            if open_official:
+                self.open_current_insurer_source()
+                return
         context = self.application_context(insurer_label)
         if context.get("missing"):
             self.show_application_missing(insurer_label, context["missing"])
@@ -2614,6 +3577,8 @@ class App(tk.Tk):
             pdf_path = self.save_vivida_application_pdf(dialog.result)
         elif insurer_key == "novitas bkk":
             pdf_path = self.save_novitas_application_pdf(dialog.result)
+        elif self.special_application_config(insurer_label):
+            pdf_path = self.save_special_application_pdf(insurer_label, dialog.result)
         else:
             pdf_path = self.save_generic_application_pdf(insurer_label, dialog.result)
         self.open_pdf_file(pdf_path)
@@ -2735,32 +3700,33 @@ class App(tk.Tk):
 
     def budget_alert_config(self, breakdown):
         spent_percent = breakdown.get("spent_percent", 0.0)
+        p = self.theme_palette_values or self.theme_palette("light")
         if breakdown.get("over_budget", 0.0) > 0:
             return {
                 "text": "Budget überschritten",
                 "detail": "Das Jahresbudget ist bereits überschritten. Bitte weitere Einträge prüfen.",
-                "bg": "#7f1d1d",
-                "fg": "#ffffff",
+                "bg": p["danger_bg"],
+                "fg": p["signal_fg"],
             }
         if spent_percent >= 85.0:
             return {
                 "text": "Budget kritisch",
                 "detail": "Das Jahresbudget ist fast ausgeschöpft.",
-                "bg": "#b45309",
-                "fg": "#ffffff",
+                "bg": p["warning_bg"],
+                "fg": p["signal_fg"],
             }
         if spent_percent >= 60.0:
             return {
                 "text": "Budget im Blick behalten",
                 "detail": "Ein großer Teil des Jahresbudgets ist bereits verbraucht.",
-                "bg": "#facc15",
-                "fg": "#111827",
+                "bg": p["warning_bg"],
+                "fg": p["signal_fg"],
             }
         return {
             "text": "Budget im grünen Bereich",
             "detail": "Das Jahresbudget hat aktuell noch ausreichend Reserve.",
-            "bg": "#15803d",
-            "fg": "#ffffff",
+            "bg": p["success_bg"],
+            "fg": p["signal_fg"],
         }
 
     def year_entries(self):
@@ -2903,6 +3869,7 @@ class App(tk.Tk):
     def update_kpi_dashboard(self):
         if not hasattr(self, "kpi_tree"):
             return
+        p = self.theme_palette_values or self.theme_palette("light")
         for item in self.kpi_tree.get_children():
             self.kpi_tree.delete(item)
         tag_by_status = {"OK": "ok", "Warnung": "warn", "Kritisch": "crit"}
@@ -2913,9 +3880,9 @@ class App(tk.Tk):
                 values=(row["kpi"], row["actual"], row["target"], row["status"], row.get("detail", "")),
                 tags=(tag_by_status[row["status"]],),
             )
-        self.kpi_tree.tag_configure("ok", background="#dcfce7")
-        self.kpi_tree.tag_configure("warn", background="#fef3c7")
-        self.kpi_tree.tag_configure("crit", background="#fee2e2")
+        self.kpi_tree.tag_configure("ok", background=p["success_bg"], foreground=p["fg"])
+        self.kpi_tree.tag_configure("warn", background=p["warning_bg"], foreground=p["fg"])
+        self.kpi_tree.tag_configure("crit", background=p["danger_bg"], foreground=p["fg"])
 
     def shade_color(self, color, factor):
         value = color.lstrip("#")
@@ -2930,6 +3897,8 @@ class App(tk.Tk):
         breakdown = self.quarter_budget_breakdown()
         canvas = self.quarter_chart_canvas
         canvas.delete("all")
+        p = self.theme_palette_values or self.theme_palette("light")
+        canvas.configure(bg=p["surface"])
 
         chart_items = []
         colors_by_label = {
@@ -2955,7 +3924,12 @@ class App(tk.Tk):
             chart_items = [("Restbudget", 1.0, colors_by_label["Restbudget"], 100.0)]
             total_value = 1.0
 
-        left, top, right, bottom = 24, 18, 224, 158
+        canvas_width = max(int(canvas.cget("width")), 220)
+        canvas_height = max(int(canvas.cget("height")), 180)
+        left = 18
+        top = 14
+        right = canvas_width - 18
+        bottom = canvas_height - 30
         depth = 14
         start = 90.0
         for label, value, color, percent in chart_items:
@@ -2996,17 +3970,17 @@ class App(tk.Tk):
                     x,
                     y,
                     text=f"{label}\n{self.percent_fmt(percent)}",
-                    font=("Segoe UI", 7, "bold"),
-                    fill="#111827",
+                    font=UI_FONT_SMALL_BOLD,
+                    fill=p["fg"],
                     justify="center",
                 )
             start -= extent
 
-        canvas.create_oval(left + 56, top + 42, right - 56, bottom - 12, fill="#ffffff", outline="")
-        canvas.create_text((left + right) / 2, top + 60, text="Verbraucht", font=("Segoe UI", 9, "bold"), fill="#1f2937")
+        canvas.create_oval(left + 56, top + 42, right - 56, bottom - 12, fill=p["surface"], outline="")
+        canvas.create_text((left + right) / 2, top + 60, text="Verbraucht", font=UI_FONT_MEDIUM_BOLD, fill=p["fg"])
         center_text = f"{min(breakdown['spent_percent'], 999.9):.1f} %"
-        canvas.create_text((left + right) / 2, top + 88, text=center_text.replace(".", ","), font=("Segoe UI", 12, "bold"), fill="#111827")
-        canvas.create_text((left + right) / 2, top + 108, text=self.money_fmt(breakdown["total_spent"]), font=("Segoe UI", 8), fill="#4b5563")
+        canvas.create_text((left + right) / 2, top + 88, text=center_text.replace(".", ","), font=UI_FONT_LARGE_BOLD, fill=p["fg"])
+        canvas.create_text((left + right) / 2, top + 108, text=self.money_fmt(breakdown["total_spent"]), font=UI_FONT_SMALL, fill=p["muted"])
 
         legend_lines = ["Quartalsverbrauch vom Jahresbudget"]
         for quarter in breakdown["quarters"]:
@@ -3071,7 +4045,7 @@ class App(tk.Tk):
         if i is None:
             return
         person = self.data["care_dependent_people"][i]
-        customer_id = self.ensure_customer_record(person.get("name", ""), person.get("insurance_number", ""))
+        customer_id = self.ensure_customer_record(person.get("name", ""), person.get("insurance_number", ""), self.billing_year_value())
         self.switch_customer(customer_id)
         self.status_var.set(f"Einzelabrechnung geöffnet: {self.current_customer_label()}")
 
@@ -3236,7 +4210,7 @@ class App(tk.Tk):
         self.wait_window(d)
         if d.result:
             self.data["care_dependent_people"].append(d.result)
-            cid = self.ensure_customer_record(d.result.get("name", ""), d.result.get("insurance_number", ""))
+            cid = self.ensure_customer_record(d.result.get("name", ""), d.result.get("insurance_number", ""), self.billing_year_value())
             self.data["current_customer_id"] = cid
             self.sync_root_snapshots()
             self.refresh_people()
@@ -3253,17 +4227,26 @@ class App(tk.Tk):
         self.wait_window(d)
         if d.result:
             self.data["care_dependent_people"][i] = d.result
-            old_id = customer_key(old_person.get("name", ""), old_person.get("insurance_number", ""))
-            new_id = customer_key(d.result.get("name", ""), d.result.get("insurance_number", ""))
-            if old_id in self.data["customers"]:
+            current_selection = self.data.get("current_customer_id", "")
+            old_ids = self.matching_customer_ids(old_person.get("name", ""), old_person.get("insurance_number", ""))
+            for old_id in old_ids:
                 record = self.data["customers"].pop(old_id)
                 record["base"]["insured_person"] = d.result.get("name", "")
                 record["base"]["insurance_number"] = d.result.get("insurance_number", "")
-                self.data["customers"][new_id] = record
-                if self.data.get("current_customer_id") == old_id:
-                    self.data["current_customer_id"] = new_id
-            else:
-                self.ensure_customer_record(d.result.get("name", ""), d.result.get("insurance_number", ""))
+                record_year = int(num(record["base"].get("year", datetime.now().year)) or datetime.now().year)
+                new_id = self.customer_record_id(d.result.get("name", ""), d.result.get("insurance_number", ""), record_year)
+                if new_id in self.data["customers"]:
+                    target_record = self.data["customers"][new_id]
+                    for month_name in MONTHS.values():
+                        target_record["months"][month_name].extend(record["months"].get(month_name, []))
+                    target_record["base"].update(record["base"])
+                else:
+                    self.data["customers"][new_id] = record
+                if current_selection == old_id:
+                    current_selection = new_id
+            if not old_ids:
+                current_selection = self.ensure_customer_record(d.result.get("name", ""), d.result.get("insurance_number", ""), self.billing_year_value())
+            self.data["current_customer_id"] = current_selection
             self.sync_root_snapshots()
             self.refresh_people()
             self.load_customer_into_form()
@@ -3274,14 +4257,15 @@ class App(tk.Tk):
         i = self.selected_index(self.dep_tree)
         if i is not None:
             person = self.data["care_dependent_people"][i]
-            cid = customer_key(person.get("name", ""), person.get("insurance_number", ""))
+            customer_ids = self.matching_customer_ids(person.get("name", ""), person.get("insurance_number", ""))
             del self.data["care_dependent_people"][i]
-            if cid in self.data["customers"]:
-                del self.data["customers"][cid]
+            for cid in customer_ids:
+                if cid in self.data["customers"]:
+                    del self.data["customers"][cid]
             if not self.data["customers"]:
-                fallback_id = self.ensure_customer_record("", "")
+                fallback_id = self.ensure_customer_record("", "", datetime.now().year)
                 self.data["current_customer_id"] = fallback_id
-            elif self.data.get("current_customer_id") == cid:
+            elif self.data.get("current_customer_id") in customer_ids:
                 self.data["current_customer_id"] = next(iter(self.data["customers"]))
             self.sync_root_snapshots()
             self.refresh_people()
@@ -3302,74 +4286,173 @@ class App(tk.Tk):
             "home_care_last_6_months": "Pflege in häuslicher Umgebung in den letzten 6 Monaten",
             "short_term_care_transfer": "Übertrag aus Kurzzeitpflege in EUR (vivida BKK)",
         }
+        self.tab_base.columnconfigure(0, weight=1)
+        self.tab_base.rowconfigure(0, weight=1)
+
+        base_canvas = tk.Canvas(self.tab_base, highlightthickness=0, bd=0)
+        base_canvas.grid(row=0, column=0, sticky="nsew")
+        base_scrollbar = ttk.Scrollbar(self.tab_base, orient="vertical", command=base_canvas.yview)
+        base_scrollbar.grid(row=0, column=1, sticky="ns")
+        base_canvas.configure(yscrollcommand=base_scrollbar.set)
+
+        content = ttk.Frame(base_canvas, style="App.TFrame")
+        canvas_window = base_canvas.create_window((0, 0), window=content, anchor="nw")
+
+        def on_content_configure(_event):
+            base_canvas.configure(scrollregion=base_canvas.bbox("all"))
+
+        def on_canvas_configure(event):
+            base_canvas.itemconfigure(canvas_window, width=event.width)
+
+        def on_mousewheel(event):
+            delta = event.delta
+            if delta == 0:
+                return
+            base_canvas.yview_scroll(int(-delta / 120), "units")
+
+        content.bind("<Configure>", on_content_configure)
+        base_canvas.bind("<Configure>", on_canvas_configure)
+        base_canvas.bind("<Enter>", lambda _event: base_canvas.bind_all("<MouseWheel>", on_mousewheel))
+        base_canvas.bind("<Leave>", lambda _event: base_canvas.unbind_all("<MouseWheel>"))
+
+        content.columnconfigure(0, weight=1)
+        main_card = ttk.Frame(content, style="Card.TFrame", padding=(18, 16))
+        main_card.grid(row=0, column=0, sticky="ew")
+        main_card.columnconfigure(0, weight=1)
+
+        ttk.Label(main_card, text="Stammdaten und Abrechnungsbasis", style="PageTitle.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(
+            main_card,
+            text="Alle Stammdaten werden kundenbezogen gespeichert und direkt für Monatsabrechnungen, Jahresübersichten, KPI-Auswertung und Anträge verwendet.",
+            style="MutedWrap.TLabel",
+            wraplength=980,
+            justify="left",
+        ).grid(row=1, column=0, sticky="w", pady=(6, 12))
+
         self.base_fields = {}
-        for row, key in enumerate(labels):
-            ttk.Label(self.tab_base, text=labels[key]).grid(row=row, column=0, sticky="w", pady=6, padx=(0, 10))
+        form_area = ttk.Frame(main_card, style="Card.TFrame")
+        form_area.grid(row=2, column=0, sticky="ew")
+        form_area.columnconfigure(0, weight=1)
+        form_area.columnconfigure(1, weight=1)
+
+        left_form = ttk.Frame(form_area, style="Card.TFrame")
+        left_form.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        left_form.columnconfigure(1, weight=1)
+
+        right_form = ttk.Frame(form_area, style="Card.TFrame")
+        right_form.grid(row=0, column=1, sticky="nsew")
+        right_form.columnconfigure(1, weight=1)
+
+        keys = list(labels.keys())
+        split_index = math.ceil(len(keys) / 2)
+        left_keys = keys[:split_index]
+        right_keys = keys[split_index:]
+
+        for row, key in enumerate(left_keys):
+            ttk.Label(left_form, text=labels[key]).grid(row=row, column=0, sticky="w", pady=6, padx=(0, 10))
             if key in {"insured_person", "care_person", "replacement_person"}:
-                field = ttk.Combobox(self.tab_base, textvariable=self.base_vars[key], state="readonly", width=47)
+                field = ttk.Combobox(left_form, textvariable=self.base_vars[key], state="readonly", width=26)
                 field.bind("<<ComboboxSelected>>", lambda _event, selected_key=key: self.on_person_selection(selected_key))
             elif key == "reason":
-                field = ttk.Combobox(self.tab_base, textvariable=self.base_vars[key], state="readonly", width=47)
+                field = ttk.Combobox(left_form, textvariable=self.base_vars[key], state="readonly", width=26)
             elif key == "relationship":
-                field = ttk.Combobox(self.tab_base, textvariable=self.base_vars[key], state="readonly", width=47)
+                field = ttk.Combobox(left_form, textvariable=self.base_vars[key], state="readonly", width=26)
             elif key == "residence":
-                field = ttk.Combobox(self.tab_base, textvariable=self.base_vars[key], state="readonly", width=47)
+                field = ttk.Combobox(left_form, textvariable=self.base_vars[key], state="readonly", width=26)
             elif key == "home_care_last_6_months":
-                field = ttk.Combobox(self.tab_base, textvariable=self.base_vars[key], state="readonly", width=47)
+                field = ttk.Combobox(left_form, textvariable=self.base_vars[key], state="readonly", width=26)
             elif key == "insurance_number":
-                field = ttk.Entry(self.tab_base, textvariable=self.base_vars[key], width=50, state="readonly")
+                field = ttk.Entry(left_form, textvariable=self.base_vars[key], width=28, state="readonly")
             else:
-                field = ttk.Entry(self.tab_base, textvariable=self.base_vars[key], width=50)
+                field = ttk.Entry(left_form, textvariable=self.base_vars[key], width=28)
             field.grid(row=row, column=1, sticky="ew", pady=6)
             self.base_fields[key] = field
 
-        self.hourly_wage_label = ttk.Label(self.tab_base, text="")
-        self.hourly_wage_label.grid(row=len(labels), column=0, columnspan=2, sticky="w", pady=(8, 0))
-        self.annual_budget_label = ttk.Label(self.tab_base, text="")
-        self.annual_budget_label.grid(row=len(labels) + 1, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        self.limits_label = ttk.Label(self.tab_base, text="")
-        self.limits_label.grid(row=len(labels) + 2, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        self.monthly_breakdown_label = ttk.Label(self.tab_base, text="", justify="left")
-        self.monthly_breakdown_label.grid(row=len(labels) + 3, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        self.customer_hint_label = ttk.Label(
-            self.tab_base,
-            text="Jede Pflegebedürftige Person wird als eigener Kunde mit eigener Einzelabrechnung geführt.",
-            justify="left",
-        )
-        self.customer_hint_label.grid(row=len(labels) + 4, column=0, columnspan=2, sticky="w", pady=(8, 0))
-        self.retention_status_label = ttk.Label(self.tab_base, text="", justify="left", wraplength=980)
-        self.retention_status_label.grid(row=len(labels) + 5, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        action_bar = ttk.Frame(self.tab_base)
-        action_bar.grid(row=len(labels) + 6, column=0, columnspan=2, sticky="ew", pady=(12, 0))
-        action_bar.columnconfigure(1, weight=1)
-        ttk.Button(action_bar, text="Antrag ausfüllen", command=self.open_application_form).grid(row=0, column=0, sticky="w")
-        ttk.Checkbutton(action_bar, text="Antrag genehmigt", variable=self.application_approved_var, command=self.toggle_application_approved).grid(
-            row=0, column=1, sticky="w", padx=(12, 0)
-        )
-        ttk.Button(action_bar, text="Löschfrist festlegen", command=self.open_retention_dialog).grid(row=0, column=2, sticky="e", padx=(12, 0))
-        ttk.Button(action_bar, text="Stundenlohn ändern", command=self.open_settings).grid(row=0, column=3, sticky="e", padx=(12, 0))
-        self.quarter_chart_title = ttk.Label(self.tab_base, text="Budgetverbrauch pro Quartal", font=("Segoe UI", 10, "bold"))
-        ttk.Button(self.tab_base, text="Änderungen übernehmen", command=self.apply_base).grid(
-            row=len(labels) + 7, column=1, sticky="e", pady=(12, 0)
-        )
-        self.quarter_chart_title.grid(row=len(labels) + 8, column=0, columnspan=2, sticky="w", pady=(16, 6))
-        quarter_frame = ttk.Frame(self.tab_base)
-        quarter_frame.grid(row=len(labels) + 9, column=0, columnspan=2, sticky="ew")
+        for row, key in enumerate(right_keys):
+            ttk.Label(right_form, text=labels[key]).grid(row=row, column=0, sticky="w", pady=6, padx=(0, 10))
+            if key in {"insured_person", "care_person", "replacement_person"}:
+                field = ttk.Combobox(right_form, textvariable=self.base_vars[key], state="readonly", width=26)
+                field.bind("<<ComboboxSelected>>", lambda _event, selected_key=key: self.on_person_selection(selected_key))
+            elif key == "reason":
+                field = ttk.Combobox(right_form, textvariable=self.base_vars[key], state="readonly", width=26)
+            elif key == "relationship":
+                field = ttk.Combobox(right_form, textvariable=self.base_vars[key], state="readonly", width=26)
+            elif key == "residence":
+                field = ttk.Combobox(right_form, textvariable=self.base_vars[key], state="readonly", width=26)
+            elif key == "home_care_last_6_months":
+                field = ttk.Combobox(right_form, textvariable=self.base_vars[key], state="readonly", width=26)
+            elif key == "insurance_number":
+                field = ttk.Entry(right_form, textvariable=self.base_vars[key], width=28, state="readonly")
+            else:
+                field = ttk.Entry(right_form, textvariable=self.base_vars[key], width=28)
+            field.grid(row=row, column=1, sticky="ew", pady=6)
+            self.base_fields[key] = field
+
+        quarter_card = ttk.Frame(content, style="Card.TFrame", padding=(18, 16))
+        quarter_card.grid(row=1, column=0, sticky="ew", pady=(14, 0))
+        quarter_card.columnconfigure(0, weight=1)
+        self.quarter_chart_title = ttk.Label(quarter_card, text="Budgetverbrauch pro Quartal", style="PageTitle.TLabel")
+        self.quarter_chart_title.grid(row=0, column=0, sticky="w", pady=(0, 6))
+        quarter_frame = ttk.Frame(quarter_card, style="Card.TFrame")
+        quarter_frame.grid(row=1, column=0, sticky="ew")
         quarter_frame.columnconfigure(1, weight=1)
-        self.quarter_chart_canvas = tk.Canvas(quarter_frame, width=250, height=190, bg="#f8fafc", highlightthickness=0)
-        self.quarter_chart_canvas.grid(row=0, column=0, sticky="w")
-        quarter_info = ttk.Frame(quarter_frame)
-        quarter_info.grid(row=0, column=1, sticky="nsew", padx=(16, 0))
+        self.quarter_chart_canvas = tk.Canvas(quarter_frame, width=320, height=220, bg="#f8fafc", highlightthickness=0)
+        self.quarter_chart_canvas.grid(row=0, column=0, sticky="nw")
+        quarter_info = ttk.Frame(quarter_frame, style="Card.TFrame")
+        quarter_info.grid(row=0, column=1, sticky="nsew", padx=(14, 0))
         quarter_info.columnconfigure(0, weight=1)
-        self.quarter_rest_label = ttk.Label(quarter_info, text="", font=("Segoe UI", 10, "bold"))
+        self.quarter_rest_label = ttk.Label(quarter_info, text="", style="CardValue.TLabel")
         self.quarter_rest_label.grid(row=0, column=0, sticky="w")
-        self.quarter_spent_label = ttk.Label(quarter_info, text="", font=("Segoe UI", 10, "bold"))
+        self.quarter_spent_label = ttk.Label(quarter_info, text="", style="CardValue.TLabel")
         self.quarter_spent_label.grid(row=1, column=0, sticky="w", pady=(4, 0))
         self.quarter_alert_label = tk.Label(quarter_info, text="", anchor="w", justify="left", padx=10, pady=8)
         self.quarter_alert_label.grid(row=2, column=0, sticky="ew", pady=(10, 10))
-        self.quarter_chart_legend = ttk.Label(quarter_info, text="", justify="left")
+        self.quarter_chart_legend = ttk.Label(quarter_info, text="", style="MutedWrap.TLabel", justify="left", wraplength=560)
         self.quarter_chart_legend.grid(row=3, column=0, sticky="nw")
-        self.tab_base.columnconfigure(1, weight=1)
+
+        base_row = 2
+        self.hourly_wage_label = ttk.Label(main_card, text="", style="CardValue.TLabel")
+        self.hourly_wage_label.grid(row=base_row, column=0, sticky="w", pady=(10, 0))
+        self.annual_budget_label = ttk.Label(main_card, text="", style="CardValue.TLabel")
+        self.annual_budget_label.grid(row=base_row + 1, column=0, sticky="w", pady=(4, 0))
+        self.limits_label = ttk.Label(main_card, text="", style="MutedWrap.TLabel", justify="left", wraplength=980)
+        self.limits_label.grid(row=base_row + 2, column=0, sticky="w", pady=(4, 0))
+        self.monthly_breakdown_label = ttk.Label(main_card, text="", style="MutedWrap.TLabel", justify="left", wraplength=980)
+        self.monthly_breakdown_label.grid(row=base_row + 3, column=0, sticky="w", pady=(4, 0))
+        self.customer_hint_label = ttk.Label(
+            main_card,
+            text="Jede Pflegebedürftige Person wird als eigener Kunde mit eigener Einzelabrechnung geführt.",
+            style="MutedWrap.TLabel",
+            justify="left",
+            wraplength=980,
+        )
+        self.customer_hint_label.grid(row=base_row + 4, column=0, sticky="w", pady=(8, 0))
+        self.retention_status_label = ttk.Label(main_card, text="", style="MutedWrap.TLabel", justify="left", wraplength=980)
+        self.retention_status_label.grid(row=base_row + 5, column=0, sticky="w", pady=(4, 0))
+        self.insurer_status_label = ttk.Label(main_card, text="", style="MutedWrap.TLabel", justify="left", wraplength=980)
+        self.insurer_status_label.grid(row=base_row + 6, column=0, sticky="w", pady=(4, 0))
+        action_bar = ttk.Frame(main_card, style="Card.TFrame")
+        action_bar.grid(row=base_row + 7, column=0, sticky="ew", pady=(12, 0))
+        action_bar.columnconfigure(0, weight=1)
+        action_bar.columnconfigure(1, weight=1)
+
+        left_actions = ttk.Frame(action_bar, style="Card.TFrame")
+        left_actions.grid(row=0, column=0, sticky="w")
+        ttk.Button(left_actions, text="Antrag ausfüllen", command=self.open_application_form, style="Primary.TButton").pack(side="left")
+        ttk.Button(left_actions, text="Kassenweg öffnen", command=self.open_current_insurer_source, style="Soft.TButton").pack(side="left", padx=(12, 0))
+        ttk.Checkbutton(
+            left_actions,
+            text="Antrag genehmigt",
+            variable=self.application_approved_var,
+            command=self.toggle_application_approved,
+            style="Card.TCheckbutton",
+        ).pack(side="left", padx=(16, 0))
+
+        right_actions = ttk.Frame(action_bar, style="Card.TFrame")
+        right_actions.grid(row=0, column=1, sticky="e")
+        ttk.Button(right_actions, text="Löschfrist festlegen", command=self.open_retention_dialog, style="Soft.TButton").pack(side="left")
+        ttk.Button(right_actions, text="Stundenlohn ändern", command=self.open_settings, style="Soft.TButton").pack(side="left", padx=(12, 0))
+        ttk.Button(right_actions, text="Änderungen übernehmen", command=self.apply_base, style="Primary.TButton").pack(side="left", padx=(12, 0))
 
     def update_base_dropdowns(self):
         self.base_fields["insured_person"]["values"] = option_values(
@@ -3406,7 +4489,8 @@ class App(tk.Tk):
             selected_name = self.base_vars["insured_person"].get()
             insurance_number = self.lookup_insurance_number(selected_name)
             self.base_vars["insurance_number"].set(insurance_number)
-            self.switch_customer(self.ensure_customer_record(selected_name, insurance_number))
+            self.switch_customer(self.ensure_customer_record(selected_name, insurance_number, self.billing_year_value()))
+            self.update_insurer_status_label()
         elif selected_key == "care_person":
             insurance_number = self.lookup_insurance_number(self.base_vars["care_person"].get())
             if insurance_number:
@@ -3437,6 +4521,7 @@ class App(tk.Tk):
                 f"{self.fmt(monthly_days_from_budget)} Tage pro Monat nach Budget"
             )
         )
+        self.update_insurer_status_label()
         self.update_quarter_budget_chart()
 
     def load(self, data, prompt_customer=False):
@@ -3454,6 +4539,8 @@ class App(tk.Tk):
 
     def apply_base(self):
         current_base = self.current_base()
+        previous_customer_id = self.current_customer_id()
+        previous_year = int(num(current_base.get("year", datetime.now().year)) or datetime.now().year)
         current_wage = current_base.get("hourly_wage", num(self.base_vars["hourly_wage"].get()))
         current_budget = current_base.get("annual_budget", 3539.0)
         current_days_limit = current_base.get("annual_days_limit", 56.0)
@@ -3478,7 +4565,8 @@ class App(tk.Tk):
             "retention_until": current_base.get("retention_until", ""),
             "retention_note": current_base.get("retention_note", ""),
         }
-        customer_id = self.ensure_customer_record(updated_base["insured_person"], updated_base["insurance_number"])
+        target_year = updated_base["year"]
+        customer_id = self.ensure_customer_record(updated_base["insured_person"], updated_base["insurance_number"], target_year)
         target_months = self.data["customers"][customer_id]["months"]
         self.data["customers"][customer_id]["base"] = updated_base
         self.data["customers"][customer_id]["months"] = target_months
@@ -3490,7 +4578,10 @@ class App(tk.Tk):
         self.update_hourly_wage_label()
         self.update_customer_labels()
         self.refresh_summary()
-        self.status_var.set("Stammdaten aktualisiert")
+        if customer_id != previous_customer_id or target_year != previous_year:
+            self.status_var.set(f"Abrechnungsjahr gewechselt auf {target_year}. Vorjahresdaten bleiben abrufbar.")
+        else:
+            self.status_var.set("Stammdaten aktualisiert")
 
     def toggle_application_approved(self):
         self.current_base()["application_approved"] = self.application_approved_var.get()
@@ -3666,8 +4757,9 @@ class App(tk.Tk):
             for person in self.data.get("care_dependent_people", [])
             if customer_key(person.get("name", ""), person.get("insurance_number", "")) != dependent_key
         ]
-        if customer_id in self.data.get("customers", {}):
-            del self.data["customers"][customer_id]
+        for yearly_customer_id in self.matching_customer_ids(current_base.get("insured_person", ""), current_base.get("insurance_number", "")):
+            if yearly_customer_id in self.data.get("customers", {}):
+                del self.data["customers"][yearly_customer_id]
 
         if self.data["customers"]:
             self.data["current_customer_id"] = next(iter(self.data["customers"]))
@@ -3851,6 +4943,72 @@ class App(tk.Tk):
         filename = f"antrag_verhinderungspflege_novitas_bkk_{safe_filename_part(form_data['insured_person'])}_{safe_filename_part(self.month_var.get())}.pdf"
         return self.save_pdf_document(self.pdf_path(filename), story)
 
+    def save_special_application_pdf(self, insurer_label, form_data):
+        config = self.special_application_config(insurer_label)
+        styles = self.build_pdf_styles()
+        content_width = A4[0] - (40 * mm)
+
+        header_lines = [self.pdf_paragraph(line, styles["meta"]) for line in config.get("header_lines", [])]
+        top_rows = [
+            ("Name, Vorname", form_data["insured_person"]),
+            ("Versichertennummer", form_data["insurance_number"]),
+        ]
+        if form_data.get("birth_date"):
+            top_rows.append(("Geburtsdatum", form_data["birth_date"]))
+        if form_data.get("dependent_address"):
+            top_rows.append(("Anschrift pflegebedürftige Person", form_data["dependent_address"]))
+        if form_data.get("dependent_phone"):
+            top_rows.append(("Telefon", form_data["dependent_phone"]))
+
+        period_label = f"{form_data['period_from']} bis {form_data['period_to']}"
+        story = []
+        story.extend(header_lines)
+        if header_lines:
+            story.append(Spacer(1, 2 * mm))
+        story.extend(
+            [
+                self.pdf_paragraph(config["title"], styles["title"]),
+                self.pdf_paragraph(f"Pflegebedürftige Person: {form_data['insured_person']}", styles["subtitle"]),
+                Spacer(1, 2 * mm),
+                self.form_table(top_rows, content_width, styles),
+                Spacer(1, 2 * mm),
+                self.form_table(
+                    [
+                        ("Pflegeperson", form_data["care_person"]),
+                        ("Anschrift Pflegeperson", form_data["care_person_address"]),
+                        ("Ersatzpflegekraft", form_data["replacement_person"]),
+                        ("Anschrift Ersatzpflegekraft", form_data["replacement_person_address"]),
+                    ],
+                    content_width,
+                    styles,
+                ),
+                Spacer(1, 2 * mm),
+                self.form_table(
+                    [
+                        ("Grund", form_data["reason_text"]),
+                        ("Art der Verhinderungspflege", form_data["care_type"]),
+                        ("Zeitraum", period_label),
+                        ("Bis zum 2. Grad verwandt / verschwägert", form_data["relationship_relative"]),
+                        ("Gemeinsamer Haushalt", form_data["shared_household"]),
+                        ("Stunden gesamt", form_data["total_hours"]),
+                        ("Kosten gesamt in EUR", self.money_fmt(form_data["total_cost"])),
+                    ],
+                    content_width,
+                    styles,
+                ),
+                Spacer(1, 4 * mm),
+                self.pdf_paragraph(
+                    "Ort, Datum / Unterschrift der pflegebedürftigen Person oder des Bevollmächtigten: _________________________________",
+                    styles["cell_bold"],
+                ),
+                Spacer(1, 2 * mm),
+                self.pdf_paragraph(config["note"], styles["cell"]),
+            ]
+        )
+
+        filename = f"antrag_verhinderungspflege_{safe_filename_part(insurer_label)}_{safe_filename_part(form_data['insured_person'])}_{safe_filename_part(self.month_var.get())}.pdf"
+        return self.save_pdf_document(self.pdf_path(filename), story)
+
     def save_generic_application_pdf(self, insurer_label, form_data):
         styles = self.build_pdf_styles()
         content_width = A4[0] - (40 * mm)
@@ -3894,7 +5052,8 @@ class App(tk.Tk):
             ),
             Spacer(1, 2 * mm),
             self.pdf_paragraph(
-                "Die PDF wurde als allgemeiner Antragsvordruck für die gewählte Krankenkasse auf Basis der im Programm gepflegten Daten erstellt.",
+                "Die PDF wurde als interner Antragsentwurf für die gewählte Krankenkasse auf Basis der im Programm gepflegten Daten erstellt. "
+                "Es handelt sich nicht um ein individuell recherchiertes offizielles Kassenformular.",
                 styles["cell"],
             ),
         ]

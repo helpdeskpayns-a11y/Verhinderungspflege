@@ -190,7 +190,7 @@ GERMAN_MONTH_NAMES = {
     11: "November",
     12: "Dezember",
 }
-APP_VERSION = "2.0"
+APP_VERSION = "2.0.1"
 APP_PUBLISHER = "Christian Payns"
 APP_SLUG = "VerhinderungspflegeDesktop"
 PROTECTED_PROJECT_FORMAT = "vhp-dpapi-v1"
@@ -1460,6 +1460,7 @@ class StartupDialog(tk.Toplevel):
         button_col.pack(fill="x", pady=(12, 0))
         if discovered_customers:
             ttk.Button(button_col, text="Ausgewählten Kunden öffnen", command=self.choose_detected_customer, style="Primary.TButton").pack(fill="x", pady=(0, 6))
+            ttk.Button(button_col, text="Ausgewählten Datensatz löschen", command=self.delete_detected_customer, style="Soft.TButton").pack(fill="x", pady=(0, 6))
         ttk.Button(button_col, text="Geschützte Projektdatei öffnen", command=lambda: self.choose("project"), style="Soft.TButton").pack(fill="x", pady=(0, 6))
         ttk.Button(button_col, text="Excel importieren", command=lambda: self.choose("excel"), style="Soft.TButton").pack(fill="x", pady=(0, 6))
         ttk.Button(button_col, text="Leere Datei starten", command=lambda: self.choose("empty"), style="Soft.TButton").pack(fill="x")
@@ -1480,6 +1481,19 @@ class StartupDialog(tk.Toplevel):
         customer = self.discovered_customers[index]
         self.result = {
             "action": "detected_customer",
+            "file_path": customer["file_path"],
+            "customer_id": customer["customer_id"],
+        }
+        self.destroy()
+
+    def delete_detected_customer(self):
+        selection = self.tree.selection() if hasattr(self, "tree") else ()
+        if not selection:
+            return
+        index = int(selection[0].split("_")[-1])
+        customer = self.discovered_customers[index]
+        self.result = {
+            "action": "delete_detected_customer",
             "file_path": customer["file_path"],
             "customer_id": customer["customer_id"],
         }
@@ -1528,6 +1542,7 @@ class CustomerSelectionDialog(tk.Toplevel):
 
         bar = ttk.Frame(frame, style="Card.TFrame")
         bar.pack(fill="x", pady=(10, 0))
+        ttk.Button(bar, text="Datensatz löschen", command=self.delete_selected, style="Soft.TButton").pack(side="left")
         ttk.Button(bar, text="Öffnen", command=self.confirm, style="Primary.TButton").pack(side="right")
         ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="right", padx=(0, 8))
 
@@ -1539,6 +1554,13 @@ class CustomerSelectionDialog(tk.Toplevel):
         if not selection:
             return
         self.result = selection[0]
+        self.destroy()
+
+    def delete_selected(self):
+        selection = self.tree.selection()
+        if not selection:
+            return
+        self.result = {"action": "delete_customer", "customer_id": selection[0]}
         self.destroy()
 
 
@@ -2772,21 +2794,141 @@ class App(tk.Tk):
     def customer_choices(self):
         return self.customer_choices_from_data(self.data)
 
-    def open_customer_selection_dialog(self, force=False):
-        choices = self.customer_choices()
-        if not choices:
-            if force:
-                messagebox.showinfo("Kundenauswahl", "Es sind noch keine vorhandenen Kunden zum Auswählen vorhanden.", parent=self)
+    def delete_customer_record_from_data(self, normalized_data, customer_id):
+        customers = normalized_data.get("customers", {})
+        if customer_id not in customers:
+            return None
+        record = customers[customer_id]
+        base = record.get("base", {})
+        label = f"{(base.get('insured_person', '') or 'Unbenannte Person').strip()} ({int(num(base.get('year', datetime.now().year)) or datetime.now().year)})"
+        dependent_person_key = customer_key(base.get("insured_person", ""), base.get("insurance_number", ""))
+        del customers[customer_id]
+
+        remaining_same_person = [
+            cid
+            for cid, customer_record in customers.items()
+            if customer_key(customer_record.get("base", {}).get("insured_person", ""), customer_record.get("base", {}).get("insurance_number", "")) == dependent_person_key
+        ]
+        if not remaining_same_person:
+            normalized_data["care_dependent_people"] = [
+                person
+                for person in normalized_data.get("care_dependent_people", [])
+                if customer_key(person.get("name", ""), person.get("insurance_number", "")) != dependent_person_key
+            ]
+
+        next_customer_id = ""
+        if customers:
+            current_customer_id = normalized_data.get("current_customer_id", "")
+            if current_customer_id not in customers:
+                current_customer_id = next(iter(customers))
+            normalized_data["current_customer_id"] = current_customer_id
+            current = customers[current_customer_id]
+            normalized_data["base"] = deepcopy(current.get("base", {}))
+            normalized_data["months"] = deepcopy(current.get("months", {}))
+            next_customer_id = current_customer_id
+        else:
+            normalized_data["current_customer_id"] = ""
+            normalized_data["base"] = deepcopy(new_data()["base"])
+            normalized_data["months"] = deepcopy(new_data()["months"])
+
+        return {
+            "label": label,
+            "remaining_customers": len(customers),
+            "next_customer_id": next_customer_id,
+        }
+
+    def delete_customer_record_from_file(self, file_path, customer_id):
+        target = Path(file_path)
+        if self.current_file:
+            try:
+                if Path(self.current_file).resolve() == target.resolve():
+                    self.save_current_file_silently()
+            except OSError:
+                pass
+
+        normalized = normalize_data(self.read_project_file(target))
+        deleted = self.delete_customer_record_from_data(normalized, customer_id)
+        if not deleted:
+            messagebox.showinfo("Datensatz löschen", "Der gewählte Datensatz wurde nicht mehr gefunden.", parent=self)
             return False
-        if len(choices) == 1 and not force:
-            self.switch_customer(choices[0]["id"])
+
+        if deleted["remaining_customers"] > 0:
+            self.write_project_file(target, normalized)
+            if self.current_file:
+                try:
+                    if Path(self.current_file).resolve() == target.resolve():
+                        self.load_json_path(target, selected_customer_id=deleted["next_customer_id"])
+                        self.status_var.set(f"Datensatz gelöscht: {deleted['label']}")
+                except OSError:
+                    pass
             return True
-        dialog = CustomerSelectionDialog(self, choices)
-        self.wait_window(dialog)
-        if dialog.result:
-            self.switch_customer(dialog.result)
-            self.status_var.set(f"Einzelabrechnung geöffnet: {self.current_customer_label()}")
-            return True
+
+        try:
+            if target.exists():
+                target.unlink()
+        except OSError as exc:
+            messagebox.showerror("Datensatz löschen", f"Die Projektdatei konnte nicht gelöscht werden:\n{exc}", parent=self)
+            return False
+
+        if self.current_file:
+            try:
+                if Path(self.current_file).resolve() == target.resolve():
+                    self.current_file = ""
+                    self.load(new_data())
+                    self.update_privacy_status_label()
+                    self.status_var.set(f"Letzter Datensatz gelöscht: {deleted['label']}")
+            except OSError:
+                pass
+        return True
+
+    def open_customer_selection_dialog(self, force=False):
+        while True:
+            choices = self.customer_choices()
+            if not choices:
+                if force:
+                    messagebox.showinfo("Kundenauswahl", "Es sind noch keine vorhandenen Kunden zum Auswählen vorhanden.", parent=self)
+                return False
+            if len(choices) == 1 and not force:
+                self.switch_customer(choices[0]["id"])
+                return True
+            dialog = CustomerSelectionDialog(self, choices)
+            self.wait_window(dialog)
+            if isinstance(dialog.result, dict) and dialog.result.get("action") == "delete_customer":
+                customer_id = dialog.result.get("customer_id", "")
+                selected = next((item for item in choices if item["id"] == customer_id), None)
+                if not selected:
+                    continue
+                label = f"{selected['name']} ({selected['year']})"
+                if not messagebox.askyesno(
+                    "Datensatz löschen",
+                    f"Soll der Datensatz '{label}' wirklich gelöscht werden?",
+                    parent=self,
+                ):
+                    continue
+                deleted = self.delete_customer_record_from_data(self.data, customer_id)
+                if not deleted:
+                    continue
+                if deleted["remaining_customers"] > 0:
+                    if self.current_file:
+                        self.save_current_file_silently()
+                    self.switch_customer(deleted["next_customer_id"])
+                    self.status_var.set(f"Datensatz gelöscht: {deleted['label']}")
+                    continue
+                file_to_delete = Path(self.current_file) if self.current_file else None
+                self.current_file = ""
+                self.load(new_data())
+                if file_to_delete and file_to_delete.exists():
+                    try:
+                        file_to_delete.unlink()
+                    except OSError:
+                        pass
+                self.status_var.set(f"Letzter Datensatz gelöscht: {deleted['label']}")
+                return False
+            if dialog.result:
+                self.switch_customer(dialog.result)
+                self.status_var.set(f"Einzelabrechnung geöffnet: {self.current_customer_label()}")
+                return True
+            return False
         return False
 
     def save_current_file_silently(self):
@@ -2798,19 +2940,44 @@ class App(tk.Tk):
         return True
 
     def open_project_customer_selection_dialog(self):
-        discovered = self.discover_project_customers()
-        if not discovered:
-            messagebox.showinfo("Kundenauswahl", "Im Ordner wurden keine passenden Kundendateien gefunden.", parent=self)
-            return False
-        dialog = StartupDialog(self, discovered)
-        self.wait_window(dialog)
-        if not isinstance(dialog.result, dict) or dialog.result.get("action") != "detected_customer":
-            return False
-        autosaved = self.save_current_file_silently()
-        self.load_json_path(dialog.result["file_path"], selected_customer_id=dialog.result["customer_id"])
-        if autosaved:
-            self.status_var.set(f"Gespeichert und geöffnet: {self.current_customer_label()}")
-        return True
+        while True:
+            discovered = self.discover_project_customers()
+            if not discovered:
+                messagebox.showinfo("Kundenauswahl", "Im Ordner wurden keine passenden Kundendateien gefunden.", parent=self)
+                return False
+            dialog = StartupDialog(self, discovered)
+            self.wait_window(dialog)
+            if isinstance(dialog.result, dict) and dialog.result.get("action") == "delete_detected_customer":
+                selected = next(
+                    (
+                        item
+                        for item in discovered
+                        if item["file_path"] == dialog.result.get("file_path") and item["customer_id"] == dialog.result.get("customer_id")
+                    ),
+                    None,
+                )
+                if not selected:
+                    continue
+                label = f"{selected['name']} ({selected['year']})"
+                if not messagebox.askyesno(
+                    "Datensatz löschen",
+                    (
+                        f"Soll der Datensatz '{label}' wirklich gelöscht werden?\n\n"
+                        "Wenn dies der letzte Datensatz in der Datei ist, wird auch die geschützte Projektdatei entfernt."
+                    ),
+                    parent=self,
+                ):
+                    continue
+                if self.delete_customer_record_from_file(dialog.result["file_path"], dialog.result["customer_id"]):
+                    self.status_var.set(f"Datensatz gelöscht: {label}")
+                continue
+            if not isinstance(dialog.result, dict) or dialog.result.get("action") != "detected_customer":
+                return False
+            autosaved = self.save_current_file_silently()
+            self.load_json_path(dialog.result["file_path"], selected_customer_id=dialog.result["customer_id"])
+            if autosaved:
+                self.status_var.set(f"Gespeichert und geöffnet: {self.current_customer_label()}")
+            return True
 
     def load_json_path(self, path, prompt_customer=False, selected_customer_id=None):
         self.load(self.read_project_file(path), prompt_customer=prompt_customer)
@@ -2829,16 +2996,42 @@ class App(tk.Tk):
         if not self.ensure_unlocked("Bitte PIN eingeben, um die App zu starten.", allow_cancel=True):
             self.destroy()
             return
-        dialog = StartupDialog(self, self.discover_project_customers())
-        self.wait_window(dialog)
-        if isinstance(dialog.result, dict) and dialog.result.get("action") == "detected_customer":
-            self.load_json_path(dialog.result["file_path"], selected_customer_id=dialog.result["customer_id"])
-        elif dialog.result == "project":
-            self.open_json(prompt_customer=True)
-        elif dialog.result == "excel":
-            self.import_excel(prompt_customer=True)
-        else:
-            self.status_var.set("Leere Datei gestartet")
+        while True:
+            dialog = StartupDialog(self, self.discover_project_customers())
+            self.wait_window(dialog)
+            if isinstance(dialog.result, dict) and dialog.result.get("action") == "delete_detected_customer":
+                discovered = self.discover_project_customers()
+                selected = next(
+                    (
+                        item
+                        for item in discovered
+                        if item["file_path"] == dialog.result.get("file_path") and item["customer_id"] == dialog.result.get("customer_id")
+                    ),
+                    None,
+                )
+                if not selected:
+                    continue
+                label = f"{selected['name']} ({selected['year']})"
+                if not messagebox.askyesno(
+                    "Datensatz löschen",
+                    (
+                        f"Soll der Datensatz '{label}' wirklich gelöscht werden?\n\n"
+                        "Wenn dies der letzte Datensatz in der Datei ist, wird auch die geschützte Projektdatei entfernt."
+                    ),
+                    parent=self,
+                ):
+                    continue
+                self.delete_customer_record_from_file(dialog.result["file_path"], dialog.result["customer_id"])
+                continue
+            if isinstance(dialog.result, dict) and dialog.result.get("action") == "detected_customer":
+                self.load_json_path(dialog.result["file_path"], selected_customer_id=dialog.result["customer_id"])
+            elif dialog.result == "project":
+                self.open_json(prompt_customer=True)
+            elif dialog.result == "excel":
+                self.import_excel(prompt_customer=True)
+            else:
+                self.status_var.set("Leere Datei gestartet")
+            break
 
     def update_customer_labels(self):
         year = self.current_base().get("year", datetime.now().year)

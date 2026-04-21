@@ -78,6 +78,10 @@ Artefakte mit hochgeladen werden. Die Datei `.gitignore` ist bereits so
 vorbereitet, dass lokale Projektdateien und Build-Ausgaben nicht in das
 Repository gelangen.
 
+Fuer kuenftige Versionen liegt eine feste Vorlage unter `RELEASE_TEMPLATE.md`.
+Darauf koennen wir den GitHub-Release-Text, interne Freigabenotizen und die
+Pruefliste fuer EXE und Setup aufbauen.
+
 Die in der App eingebaute Updatepruefung verwendet GitHub Releases. Damit sie
 auf anderen PCs ohne GitHub-Login funktioniert, muss das Release-Repository
 oeffentlich erreichbar sein.

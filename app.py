@@ -194,7 +194,7 @@ GERMAN_MONTH_NAMES = {
     11: "November",
     12: "Dezember",
 }
-APP_VERSION = "2.0.2"
+APP_VERSION = "2.0.3"
 APP_PUBLISHER = "Christian Payns"
 APP_SLUG = "VerhinderungspflegeDesktop"
 PROTECTED_PROJECT_FORMAT = "vhp-dpapi-v1"
@@ -4519,6 +4519,8 @@ class App(tk.Tk):
     def refresh_month(self):
         for item in self.month_tree.get_children():
             self.month_tree.delete(item)
+        palette = self.theme_palette_values or self.theme_palette("light")
+        self.month_tree.tag_configure("hospital", background=palette["danger_bg"], foreground=palette["signal_fg"])
         month = self.month_var.get()
         rows = self.current_months().get(month, [])
         rows.sort(key=lambda x: self.parse_entry_date(normalize_month_entry(x).get("date", "")) or datetime.max)
@@ -4549,7 +4551,6 @@ class App(tk.Tk):
                 ),
                 tags=("hospital",) if status == ENTRY_STATUS_HOSPITAL else (),
             )
-        self.month_tree.tag_configure("hospital", background="#fde7e7")
         self.refresh_summary()
 
     def totals(self, month):

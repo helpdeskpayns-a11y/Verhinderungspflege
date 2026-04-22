@@ -55,6 +55,10 @@ REASON_OPTIONS = ["Sonstige Gründe", "Krankheit", "Urlaub"]
 RELATIONSHIP_OPTIONS = ["verwandt / verschwägert bis 2. Grad", "Nicht verwandt / verschwägert"]
 RESIDENCE_OPTIONS = ["lebt nicht im selben Haushalt", "lebt im selben Haushalt"]
 YES_NO_OPTIONS = ["Ja", "Nein"]
+ENTRY_STATUS_BILLABLE = "Abrechnung"
+ENTRY_STATUS_HOSPITAL = "Krankenhaus"
+ENTRY_STATUS_CONFLICT = "Konflikt"
+ENTRY_STATUS_OPTIONS = [ENTRY_STATUS_BILLABLE, ENTRY_STATUS_HOSPITAL]
 SUPPORTED_HEALTH_INSURANCES = [
     "AOK - Die Gesundheitskasse für Niedersachsen",
     "AOK - Die Gesundheitskasse in Hessen",
@@ -190,7 +194,7 @@ GERMAN_MONTH_NAMES = {
     11: "November",
     12: "Dezember",
 }
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.0.2"
 APP_PUBLISHER = "Christian Payns"
 APP_SLUG = "VerhinderungspflegeDesktop"
 PROTECTED_PROJECT_FORMAT = "vhp-dpapi-v1"
@@ -556,6 +560,44 @@ def months_template():
     return {name: [] for name in MONTHS.values()}
 
 
+def month_entry_template():
+    return {
+        "date": "",
+        "budget_hours": 0.0,
+        "budget_cost": 0.0,
+        "extra_hours": 0.0,
+        "extra_cost": 0.0,
+        "absence_hours": 0.0,
+        "status": ENTRY_STATUS_BILLABLE,
+    }
+
+
+def normalize_month_entry(entry):
+    normalized = month_entry_template()
+    normalized.update(entry or {})
+    status = (normalized.get("status", ENTRY_STATUS_BILLABLE) or ENTRY_STATUS_BILLABLE).strip()
+    if status not in ENTRY_STATUS_OPTIONS:
+        status = ENTRY_STATUS_BILLABLE
+    normalized["status"] = status
+    normalized["date"] = str(normalized.get("date", "")).strip()
+    for key in ("budget_hours", "budget_cost", "extra_hours", "extra_cost", "absence_hours"):
+        normalized[key] = num(normalized.get(key, 0))
+    if status == ENTRY_STATUS_HOSPITAL:
+        normalized["budget_hours"] = 0.0
+        normalized["budget_cost"] = 0.0
+        normalized["extra_hours"] = 0.0
+        normalized["extra_cost"] = 0.0
+        normalized["absence_hours"] = 0.0
+    return normalized
+
+
+def normalize_months(months):
+    normalized_months = months_template()
+    for month_name in MONTHS.values():
+        normalized_months[month_name] = [normalize_month_entry(row) for row in months.get(month_name, [])]
+    return normalized_months
+
+
 def customer_record_template(name="", insurance_number=""):
     base = base_template()
     base["insured_person"] = name
@@ -757,15 +799,13 @@ def normalize_data(data):
         for raw_customer_id, raw_customer in raw_customers.items():
             base = base_template()
             base.update(raw_customer.get("base", {}))
-            months = months_template()
-            months.update(raw_customer.get("months", {}))
+            months = normalize_months(raw_customer.get("months", {}))
             cid = customer_year_key(base.get("insured_person", ""), base.get("insurance_number", ""), base.get("year", datetime.now().year))
             result["customers"][cid] = {"base": base, "months": months}
     else:
         legacy_base = base_template()
         legacy_base.update(data.get("base", {}))
-        legacy_months = months_template()
-        legacy_months.update(data.get("months", {}))
+        legacy_months = normalize_months(data.get("months", {}))
         legacy_id = customer_year_key(legacy_base.get("insured_person", ""), legacy_base.get("insurance_number", ""), legacy_base.get("year", datetime.now().year))
         result["customers"][legacy_id] = {"base": legacy_base, "months": legacy_months}
 
@@ -893,9 +933,10 @@ def import_workbook(path):
                 "extra_hours": num(cells.get(f"G{r}", 0)),
                 "extra_cost": num(cells.get(f"H{r}", 0)),
                 "absence_hours": num(cells.get(f"I{r}", 0)),
+                "status": ENTRY_STATUS_BILLABLE,
             }
-            if any(row[k] for k in row if k != "date"):
-                data["months"][month_name].append(row)
+            if any(row[k] for k in ("budget_hours", "budget_cost", "extra_hours", "extra_cost", "absence_hours")):
+                data["months"][month_name].append(normalize_month_entry(row))
     return data
 
 
@@ -1358,16 +1399,18 @@ class CompactEntryDialog(tk.Toplevel):
         self.resizable(True, True)
         self.result = None
         self.hourly_wage = hourly_wage
-        initial = initial or {}
+        initial = normalize_month_entry(initial or {})
 
         inferred_hours = num(initial.get("absence_hours", 0)) or num(initial.get("budget_hours", 0)) or num(initial.get("extra_hours", 0))
         self.date_var = tk.StringVar(value=initial.get("date", ""))
         self.hours_var = tk.StringVar(value=f"{inferred_hours:.2f}".rstrip("0").rstrip("."))
+        self.status_var = tk.StringVar(value=initial.get("status", ENTRY_STATUS_BILLABLE))
+        self.info_var = tk.StringVar()
 
         _, frame = build_dialog_shell(
             self,
             "Monatseintrag",
-            "Es bleiben nur die wirklich wichtigen Angaben sichtbar. Kosten werden automatisch auf Basis des hinterlegten Stundenlohns berechnet.",
+            "Es bleiben nur die wirklich wichtigen Angaben sichtbar. Krankenhaus-Tage sperren die Abrechnung automatisch.",
             wraplength=500,
         )
 
@@ -1377,10 +1420,104 @@ class CompactEntryDialog(tk.Toplevel):
         ttk.Entry(date_row, textvariable=self.date_var, width=18).pack(side="left")
         ttk.Button(date_row, text="Kalender", command=self.pick_date, style="Soft.TButton").pack(side="left", padx=(8, 0))
 
-        ttk.Label(frame, text="Abwesenheit Stunden").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=4)
-        ttk.Entry(frame, textvariable=self.hours_var, width=18).grid(row=1, column=1, sticky="w", pady=4)
+        ttk.Label(frame, text="Tagesstatus").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=4)
+        status_box = ttk.Combobox(frame, textvariable=self.status_var, values=ENTRY_STATUS_OPTIONS, state="readonly", width=18)
+        status_box.grid(row=1, column=1, sticky="w", pady=4)
+        status_box.bind("<<ComboboxSelected>>", lambda _event: self.on_status_change())
 
-        ttk.Label(frame, text="Kosten werden automatisch berechnet.").grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        ttk.Label(frame, text="Abwesenheit Stunden").grid(row=2, column=0, sticky="w", padx=(0, 8), pady=4)
+        self.hours_entry = ttk.Entry(frame, textvariable=self.hours_var, width=18)
+        self.hours_entry.grid(row=2, column=1, sticky="w", pady=4)
+
+        ttk.Label(frame, textvariable=self.info_var, style="MutedWrap.TLabel", wraplength=420, justify="left").grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+        bar = ttk.Frame(frame, style="Card.TFrame")
+        bar.grid(row=4, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(bar, text="Speichern", command=self.save, style="Primary.TButton").pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="left")
+
+        frame.columnconfigure(1, weight=1)
+        self.on_status_change()
+        prepare_modal_window(self, parent)
+
+    def pick_date(self):
+        dialog = DatePickerDialog(self, self.date_var.get().strip())
+        self.wait_window(dialog)
+        if dialog.result:
+            self.date_var.set(dialog.result)
+
+    def on_status_change(self):
+        is_hospital = self.status_var.get() == ENTRY_STATUS_HOSPITAL
+        if is_hospital:
+            self.hours_var.set("0")
+            self.hours_entry.state(["disabled"])
+            self.info_var.set("Krankenhaus-Tage werden mit 0 Stunden und 0 EUR gespeichert und blockieren an diesem Datum jede Abrechnung.")
+        else:
+            self.hours_entry.state(["!disabled"])
+            self.info_var.set("Kosten werden automatisch auf Basis des hinterlegten Stundenlohns berechnet.")
+
+    def save(self):
+        try:
+            datetime.strptime(self.date_var.get().strip(), "%d.%m.%Y")
+        except ValueError:
+            messagebox.showerror("Ungültiges Datum", "Bitte ein gültiges Datum wählen.", parent=self)
+            return
+        status = self.status_var.get() or ENTRY_STATUS_BILLABLE
+        if status == ENTRY_STATUS_HOSPITAL:
+            self.result = normalize_month_entry({"date": self.date_var.get().strip(), "status": ENTRY_STATUS_HOSPITAL})
+            self.destroy()
+            return
+        hours = num(self.hours_var.get())
+        cost = hours * self.hourly_wage
+        self.result = normalize_month_entry(
+            {
+                "date": self.date_var.get().strip(),
+                "budget_hours": hours,
+                "budget_cost": cost,
+                "extra_hours": 0.0,
+                "extra_cost": 0.0,
+                "absence_hours": hours,
+                "status": ENTRY_STATUS_BILLABLE,
+            }
+        )
+        self.destroy()
+
+
+class HospitalRangeDialog(tk.Toplevel):
+    def __init__(self, parent, initial_from="", initial_to=""):
+        super().__init__(parent)
+        self.title("Krankenhauszeitraum")
+        self.resizable(True, True)
+        self.result = None
+        self.from_var = tk.StringVar(value=initial_from)
+        self.to_var = tk.StringVar(value=initial_to)
+
+        _, frame = build_dialog_shell(
+            self,
+            "Krankenhauszeitraum",
+            "Bitte den Zeitraum eingeben. Für alle Tage im Zeitraum wird die Abrechnung automatisch gesperrt.",
+            wraplength=500,
+        )
+
+        ttk.Label(frame, text="Von").grid(row=0, column=0, sticky="w", padx=(0, 8), pady=4)
+        from_row = ttk.Frame(frame, style="Card.TFrame")
+        from_row.grid(row=0, column=1, sticky="ew", pady=4)
+        ttk.Entry(from_row, textvariable=self.from_var, width=18).pack(side="left")
+        ttk.Button(from_row, text="Kalender", command=lambda: self.pick_date(self.from_var), style="Soft.TButton").pack(side="left", padx=(8, 0))
+
+        ttk.Label(frame, text="Bis").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=4)
+        to_row = ttk.Frame(frame, style="Card.TFrame")
+        to_row.grid(row=1, column=1, sticky="ew", pady=4)
+        ttk.Entry(to_row, textvariable=self.to_var, width=18).pack(side="left")
+        ttk.Button(to_row, text="Kalender", command=lambda: self.pick_date(self.to_var), style="Soft.TButton").pack(side="left", padx=(8, 0))
+
+        ttk.Label(
+            frame,
+            text="Alle Tage im Zeitraum werden als Krankenhaus mit 0 Stunden und 0 EUR eingetragen.",
+            style="MutedWrap.TLabel",
+            wraplength=420,
+            justify="left",
+        ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
         bar = ttk.Frame(frame, style="Card.TFrame")
         bar.grid(row=3, column=0, columnspan=2, sticky="e", pady=(12, 0))
@@ -1390,28 +1527,23 @@ class CompactEntryDialog(tk.Toplevel):
         frame.columnconfigure(1, weight=1)
         prepare_modal_window(self, parent)
 
-    def pick_date(self):
-        dialog = DatePickerDialog(self, self.date_var.get().strip())
+    def pick_date(self, target_var):
+        dialog = DatePickerDialog(self, target_var.get().strip())
         self.wait_window(dialog)
         if dialog.result:
-            self.date_var.set(dialog.result)
+            target_var.set(dialog.result)
 
     def save(self):
         try:
-            datetime.strptime(self.date_var.get().strip(), "%d.%m.%Y")
+            start_date = datetime.strptime(self.from_var.get().strip(), "%d.%m.%Y")
+            end_date = datetime.strptime(self.to_var.get().strip(), "%d.%m.%Y")
         except ValueError:
-            messagebox.showerror("Ungültiges Datum", "Bitte ein gültiges Datum wählen.", parent=self)
+            messagebox.showerror("Krankenhauszeitraum", "Bitte beide Daten im Format TT.MM.JJJJ eingeben.", parent=self)
             return
-        hours = num(self.hours_var.get())
-        cost = hours * self.hourly_wage
-        self.result = {
-            "date": self.date_var.get().strip(),
-            "budget_hours": hours,
-            "budget_cost": cost,
-            "extra_hours": 0.0,
-            "extra_cost": 0.0,
-            "absence_hours": hours,
-        }
+        if end_date < start_date:
+            messagebox.showerror("Krankenhauszeitraum", "Das Enddatum darf nicht vor dem Startdatum liegen.", parent=self)
+            return
+        self.result = {"date_from": start_date.strftime("%d.%m.%Y"), "date_to": end_date.strftime("%d.%m.%Y")}
         self.destroy()
 
 
@@ -2311,15 +2443,15 @@ class App(tk.Tk):
         self.tab_months.rowconfigure(1, weight=1)
         top = ttk.Frame(self.tab_months, style="Card.TFrame", padding=(18, 16))
         top.grid(row=0, column=0, sticky="ew", pady=(0, 8))
-        top.columnconfigure(5, weight=1)
-        ttk.Label(top, text="Monatserfassung", style="PageTitle.TLabel").grid(row=0, column=0, columnspan=6, sticky="w")
+        top.columnconfigure(7, weight=1)
+        ttk.Label(top, text="Monatserfassung", style="PageTitle.TLabel").grid(row=0, column=0, columnspan=8, sticky="w")
         ttk.Label(
             top,
             text="Monatseinträge, automatische Kostenberechnung und PDF-Abrechnung für den aktuell ausgewählten Kunden.",
             style="MutedWrap.TLabel",
             wraplength=980,
             justify="left",
-        ).grid(row=1, column=0, columnspan=6, sticky="w", pady=(6, 12))
+        ).grid(row=1, column=0, columnspan=8, sticky="w", pady=(6, 12))
         self.month_customer_label = ttk.Label(top, text="")
         self.month_customer_label.grid(row=2, column=0, sticky="w", padx=(0, 16))
         ttk.Label(top, text="Monat").grid(row=2, column=1, sticky="w")
@@ -2329,16 +2461,18 @@ class App(tk.Tk):
         ttk.Button(top, text="Hinzufügen", command=self.add_month_row, style="Primary.TButton").grid(row=2, column=3, sticky="w", padx=(12, 0))
         ttk.Button(top, text="Bearbeiten", command=self.edit_month_row, style="Soft.TButton").grid(row=2, column=4, sticky="w", padx=(8, 0))
         ttk.Button(top, text="Löschen", command=self.del_month_row, style="Soft.TButton").grid(row=2, column=5, sticky="w", padx=(8, 0))
-        ttk.Button(top, text="Abrechnung drucken", command=self.print_month, style="Soft.TButton").grid(row=2, column=6, sticky="e", padx=(8, 0))
+        ttk.Button(top, text="Krankenhauszeitraum", command=self.add_hospital_range, style="Soft.TButton").grid(row=2, column=6, sticky="w", padx=(8, 0))
+        ttk.Button(top, text="Abrechnung drucken", command=self.print_month, style="Soft.TButton").grid(row=2, column=7, sticky="e", padx=(8, 0))
 
         month_table_card = ttk.Frame(self.tab_months, style="Card.TFrame", padding=12)
         month_table_card.grid(row=1, column=0, sticky="nsew")
         month_table_card.columnconfigure(0, weight=1)
         month_table_card.rowconfigure(0, weight=1)
 
-        self.month_tree = ttk.Treeview(month_table_card, columns=("date", "hours", "cost", "remaining_budget", "remaining_days"), show="headings", style="App.Treeview")
+        self.month_tree = ttk.Treeview(month_table_card, columns=("date", "status", "hours", "cost", "remaining_budget", "remaining_days"), show="headings", style="App.Treeview")
         for col, text, width in [
             ("date", "Datum", 110),
+            ("status", "Status", 140),
             ("hours", "Stunden", 110),
             ("cost", "Kosten EUR", 120),
             ("remaining_budget", "Rest Monatsbudget EUR", 160),
@@ -3377,6 +3511,22 @@ class App(tk.Tk):
     def format_full_date(self, date_obj):
         return f"{GERMAN_WEEKDAYS[date_obj.weekday()]}, {date_obj.day}. {GERMAN_MONTH_NAMES[date_obj.month]} {date_obj.year}"
 
+    def parse_entry_date(self, value):
+        try:
+            return datetime.strptime((value or "").strip(), "%d.%m.%Y")
+        except (TypeError, ValueError, AttributeError):
+            return None
+
+    def month_name_from_date(self, date_obj):
+        return GERMAN_MONTH_NAMES.get(date_obj.month, self.month_var.get())
+
+    def entry_status(self, entry):
+        return normalize_month_entry(entry).get("status", ENTRY_STATUS_BILLABLE)
+
+    def entry_status_label(self, entry):
+        status = self.entry_status(entry)
+        return "" if status == ENTRY_STATUS_BILLABLE else status
+
     def lookup_person_record(self, people_key, selected_name):
         name = (selected_name or "").strip()
         if not name:
@@ -3407,6 +3557,109 @@ class App(tk.Tk):
             return datetime.strptime((value or "").strip(), "%d.%m.%Y")
         except (TypeError, ValueError):
             return None
+
+    def validate_month_entry(self, entry, month, editing_index=None, show_message=True):
+        normalized_entry = normalize_month_entry(entry)
+        date_text = normalized_entry.get("date", "").strip()
+        date_obj = self.parse_entry_date(date_text)
+        if not date_obj:
+            if show_message:
+                messagebox.showerror("Monatseintrag", "Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.", parent=self)
+            return False
+        current_year = int(num(self.current_base().get("year", datetime.now().year)) or datetime.now().year)
+        expected_month = self.month_number(month)
+        if date_obj.year != current_year or date_obj.month != expected_month:
+            if show_message:
+                messagebox.showerror(
+                    "Monatseintrag",
+                    f"Das Datum {date_text} gehört nicht zum ausgewählten Monat {month} im Abrechnungsjahr {current_year}.",
+                    parent=self,
+                )
+            return False
+        entry_status = normalized_entry.get("status", ENTRY_STATUS_BILLABLE)
+        rows = self.current_months().get(month, [])
+        for index, existing_row in enumerate(rows):
+            if editing_index is not None and index == editing_index:
+                continue
+            existing = normalize_month_entry(existing_row)
+            if existing.get("date", "").strip() != date_text:
+                continue
+            existing_status = existing.get("status", ENTRY_STATUS_BILLABLE)
+            if entry_status == ENTRY_STATUS_HOSPITAL and existing_status == ENTRY_STATUS_HOSPITAL:
+                if show_message:
+                    messagebox.showwarning("Krankenhaus", f"Für den {date_text} ist bereits ein Krankenhaus-Tag eingetragen.", parent=self)
+                return False
+            if entry_status == ENTRY_STATUS_HOSPITAL and existing_status != ENTRY_STATUS_HOSPITAL:
+                if show_message:
+                    messagebox.showwarning("Krankenhaus", f"Für den {date_text} gibt es bereits abrechenbare Leistungen. Bitte diese zuerst löschen oder bearbeiten.", parent=self)
+                return False
+            if entry_status != ENTRY_STATUS_HOSPITAL and existing_status == ENTRY_STATUS_HOSPITAL:
+                if show_message:
+                    messagebox.showwarning("Krankenhaus", f"Der {date_text} ist als Krankenhaus-Tag gesperrt und kann nicht abgerechnet werden.", parent=self)
+                return False
+        return True
+
+    def create_hospital_entry(self, date_text):
+        return normalize_month_entry({"date": date_text, "status": ENTRY_STATUS_HOSPITAL})
+
+    def add_hospital_range(self):
+        self.apply_base()
+        current_year = int(num(self.current_base().get("year", datetime.now().year)) or datetime.now().year)
+        month_number = self.month_number(self.month_var.get())
+        default_date = datetime(current_year, month_number, 1).strftime("%d.%m.%Y")
+        dialog = HospitalRangeDialog(self, default_date, default_date)
+        self.wait_window(dialog)
+        if not dialog.result:
+            return
+
+        start_date = self.parse_entry_date(dialog.result.get("date_from", ""))
+        end_date = self.parse_entry_date(dialog.result.get("date_to", ""))
+        if not start_date or not end_date:
+            return
+        if start_date.year != current_year or end_date.year != current_year:
+            messagebox.showerror(
+                "Krankenhauszeitraum",
+                f"Der Zeitraum muss vollständig im Abrechnungsjahr {current_year} liegen.",
+                parent=self,
+            )
+            return
+
+        inserted = 0
+        duplicates = 0
+        conflicts = []
+        current_date = start_date
+        while current_date <= end_date:
+            month_name = self.month_name_from_date(current_date)
+            date_text = current_date.strftime("%d.%m.%Y")
+            entry = self.create_hospital_entry(date_text)
+            if self.validate_month_entry(entry, month_name, show_message=False):
+                self.current_months()[month_name].append(entry)
+                inserted += 1
+            else:
+                has_hospital = any(
+                    normalize_month_entry(existing).get("date", "").strip() == date_text
+                    and normalize_month_entry(existing).get("status", ENTRY_STATUS_BILLABLE) == ENTRY_STATUS_HOSPITAL
+                    for existing in self.current_months().get(month_name, [])
+                )
+                if has_hospital:
+                    duplicates += 1
+                else:
+                    conflicts.append(date_text)
+            current_date += timedelta(days=1)
+
+        if inserted:
+            self.sync_root_snapshots()
+            self.refresh_month()
+        message = f"Krankenhauszeitraum verarbeitet: {inserted} Tag(e) gesperrt."
+        if duplicates:
+            message += f" {duplicates} Tag(e) waren bereits als Krankenhaus hinterlegt."
+        if conflicts:
+            preview = ", ".join(conflicts[:5])
+            suffix = " ..." if len(conflicts) > 5 else ""
+            message += f" Für {len(conflicts)} Tag(e) bestanden bereits abrechenbare Einträge: {preview}{suffix}"
+        self.status_var.set(message)
+        if conflicts:
+            messagebox.showwarning("Krankenhauszeitraum", message, parent=self)
 
     def current_month_application_entries(self):
         entries = []
@@ -3814,8 +4067,9 @@ class App(tk.Tk):
         hourly_wage = num(current_base.get("hourly_wage", 0))
         aggregated = {}
         for row in self.current_months().get(month, []):
+            normalized_row = normalize_month_entry(row)
             try:
-                date_obj = datetime.strptime(row["date"], "%d.%m.%Y")
+                date_obj = datetime.strptime(normalized_row["date"], "%d.%m.%Y")
             except (KeyError, ValueError, TypeError):
                 continue
             key = date_obj.strftime("%Y-%m-%d")
@@ -3823,32 +4077,52 @@ class App(tk.Tk):
                 key,
                 {
                     "date": date_obj,
+                    "status": ENTRY_STATUS_BILLABLE,
                     "budget_hours": 0.0,
                     "budget_cost": 0.0,
                     "extra_hours": 0.0,
                     "extra_cost": 0.0,
                     "absence_hours": 0.0,
+                    "has_hospital": False,
+                    "has_billable": False,
                 },
             )
-            budget_hours = num(row.get("budget_hours", 0))
-            extra_hours = num(row.get("extra_hours", 0))
-            absence_hours = num(row.get("absence_hours", 0)) or self.entry_total_hours(row)
-            item["budget_hours"] += budget_hours
-            item["budget_cost"] += num(row.get("budget_cost", 0)) or (budget_hours * hourly_wage)
-            item["extra_hours"] += extra_hours
-            item["extra_cost"] += num(row.get("extra_cost", 0)) or (extra_hours * hourly_wage)
-            item["absence_hours"] += absence_hours
+            if normalized_row.get("status") == ENTRY_STATUS_HOSPITAL:
+                item["has_hospital"] = True
+            else:
+                budget_hours = num(normalized_row.get("budget_hours", 0))
+                extra_hours = num(normalized_row.get("extra_hours", 0))
+                absence_hours = num(normalized_row.get("absence_hours", 0)) or self.entry_total_hours(normalized_row)
+                item["has_billable"] = True
+                item["budget_hours"] += budget_hours
+                item["budget_cost"] += num(normalized_row.get("budget_cost", 0)) or (budget_hours * hourly_wage)
+                item["extra_hours"] += extra_hours
+                item["extra_cost"] += num(normalized_row.get("extra_cost", 0)) or (extra_hours * hourly_wage)
+                item["absence_hours"] += absence_hours
+        for item in aggregated.values():
+            if item["has_hospital"] and not item["has_billable"]:
+                item["status"] = ENTRY_STATUS_HOSPITAL
+            elif item["has_hospital"] and item["has_billable"]:
+                item["status"] = ENTRY_STATUS_CONFLICT
+            else:
+                item["status"] = ENTRY_STATUS_BILLABLE
         return aggregated
 
     def entry_total_hours(self, entry):
-        hours = num(entry.get("budget_hours", 0)) + num(entry.get("extra_hours", 0))
-        return hours if hours else num(entry.get("absence_hours", 0))
+        normalized_entry = normalize_month_entry(entry)
+        if normalized_entry.get("status") == ENTRY_STATUS_HOSPITAL:
+            return 0.0
+        hours = num(normalized_entry.get("budget_hours", 0)) + num(normalized_entry.get("extra_hours", 0))
+        return hours if hours else num(normalized_entry.get("absence_hours", 0))
 
     def entry_total_cost(self, entry):
-        cost = num(entry.get("budget_cost", 0)) + num(entry.get("extra_cost", 0))
+        normalized_entry = normalize_month_entry(entry)
+        if normalized_entry.get("status") == ENTRY_STATUS_HOSPITAL:
+            return 0.0
+        cost = num(normalized_entry.get("budget_cost", 0)) + num(normalized_entry.get("extra_cost", 0))
         if cost:
             return cost
-        return self.entry_total_hours(entry) * num(self.current_base().get("hourly_wage", 0))
+        return self.entry_total_hours(normalized_entry) * num(self.current_base().get("hourly_wage", 0))
 
     def monthly_budget_limit(self):
         return num(self.current_base().get("annual_budget", 3539.0)) / 12
@@ -4247,15 +4521,17 @@ class App(tk.Tk):
             self.month_tree.delete(item)
         month = self.month_var.get()
         rows = self.current_months().get(month, [])
-        rows.sort(key=lambda x: datetime.strptime(x["date"], "%d.%m.%Y"))
+        rows.sort(key=lambda x: self.parse_entry_date(normalize_month_entry(x).get("date", "")) or datetime.max)
         used_cost = 0.0
         used_day_fraction = 0.0
         monthly_budget = self.monthly_budget_limit()
         monthly_days = self.monthly_days_limit()
         daily_hour_limit = self.hours_per_day_limit()
         for r in rows:
-            total_hours = self.entry_total_hours(r)
-            total_cost = self.entry_total_cost(r)
+            normalized_row = normalize_month_entry(r)
+            status = normalized_row.get("status", ENTRY_STATUS_BILLABLE)
+            total_hours = self.entry_total_hours(normalized_row)
+            total_cost = self.entry_total_cost(normalized_row)
             used_cost += total_cost
             used_day_fraction += total_hours / daily_hour_limit if daily_hour_limit else 0.0
             remaining_budget = monthly_budget - used_cost
@@ -4264,13 +4540,16 @@ class App(tk.Tk):
                 "",
                 "end",
                 values=(
-                    r["date"],
+                    normalized_row["date"],
+                    "" if status == ENTRY_STATUS_BILLABLE else status,
                     self.fmt(total_hours),
                     self.fmt(total_cost),
                     self.fmt(remaining_budget),
                     self.fmt(remaining_days),
                 ),
+                tags=("hospital",) if status == ENTRY_STATUS_HOSPITAL else (),
             )
+        self.month_tree.tag_configure("hospital", background="#fde7e7")
         self.refresh_summary()
 
     def totals(self, month):
@@ -4814,9 +5093,14 @@ class App(tk.Tk):
         d = CompactEntryDialog(self, self.current_base()["hourly_wage"], {})
         self.wait_window(d)
         if d.result:
-            self.current_months()[self.month_var.get()].append(d.result)
+            month = self.month_var.get()
+            if not self.validate_month_entry(d.result, month):
+                return
+            self.current_months()[month].append(normalize_month_entry(d.result))
             self.sync_root_snapshots()
             self.refresh_month()
+            status_text = "Krankenhaus-Tag" if self.entry_status(d.result) == ENTRY_STATUS_HOSPITAL else "Monatseintrag"
+            self.status_var.set(f"{status_text} gespeichert")
 
     def edit_month_row(self):
         i = self.selected_index(self.month_tree)
@@ -4827,9 +5111,13 @@ class App(tk.Tk):
         d = CompactEntryDialog(self, self.current_base()["hourly_wage"], rows[i])
         self.wait_window(d)
         if d.result:
-            rows[i] = d.result
+            month = self.month_var.get()
+            if not self.validate_month_entry(d.result, month, editing_index=i):
+                return
+            rows[i] = normalize_month_entry(d.result)
             self.sync_root_snapshots()
             self.refresh_month()
+            self.status_var.set("Monatseintrag aktualisiert")
 
     def del_month_row(self):
         i = self.selected_index(self.month_tree)
@@ -5290,12 +5578,14 @@ class App(tk.Tk):
         }
         styles = self.build_pdf_styles()
         rows = []
+        hospital_row_indexes = []
         for day in range(1, days_in_month + 1):
             date_obj = datetime(year, month_number, day)
             key = date_obj.strftime("%Y-%m-%d")
             item = aggregated.get(
                 key,
                 {
+                    "status": ENTRY_STATUS_BILLABLE,
                     "budget_hours": 0.0,
                     "budget_cost": 0.0,
                     "extra_hours": 0.0,
@@ -5308,10 +5598,13 @@ class App(tk.Tk):
             rows.append(
                 [
                     self.pdf_paragraph(date_obj.strftime("%d.%m.%Y"), styles["cell"]),
+                    self.pdf_paragraph("" if item.get("status") == ENTRY_STATUS_BILLABLE else item.get("status", ""), styles["cell"]),
                     self.pdf_paragraph(self.hours_fmt(item.get("budget_hours", 0)), styles["cell"]),
                     self.pdf_paragraph(self.money_cell_fmt(item.get("budget_cost", 0)), styles["cell"]),
                 ]
             )
+            if item.get("status") == ENTRY_STATUS_HOSPITAL:
+                hospital_row_indexes.append(len(rows))
 
         paid_wage = totals["budget_cost"] + totals["extra_cost"]
         account_owner = current_base.get("insured_person", "")
@@ -5328,6 +5621,7 @@ class App(tk.Tk):
         main_table_data = [
             [
                 self.pdf_paragraph("Datum", styles["cell_bold"]),
+                self.pdf_paragraph("Status", styles["cell_bold"]),
                 self.pdf_paragraph("Stunden", styles["cell_bold"]),
                 self.pdf_paragraph("Kosten", styles["cell_bold"]),
             ]
@@ -5336,11 +5630,12 @@ class App(tk.Tk):
         main_table_data.append(
             [
                 self.pdf_paragraph("Geleistete Stunden", styles["cell_bold"]),
+                self.pdf_paragraph("", styles["cell_bold"]),
                 self.pdf_paragraph(self.hours_fmt(totals["budget_hours"]), styles["cell_bold"]),
                 self.pdf_paragraph(self.money_cell_fmt(totals["budget_cost"]), styles["cell_bold"]),
             ]
         )
-        main_table = Table(main_table_data, colWidths=[58 * mm, 36 * mm, content_width - (94 * mm)])
+        main_table = Table(main_table_data, colWidths=[48 * mm, 42 * mm, 28 * mm, content_width - (118 * mm)])
         main_table.setStyle(
             TableStyle(
                 [
@@ -5350,8 +5645,8 @@ class App(tk.Tk):
                     ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.HexColor("#555555")),
                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                     ("ALIGN", (0, 0), (0, -1), "LEFT"),
-                    ("ALIGN", (1, 0), (-1, -1), "CENTER"),
-                    ("ALIGN", (2, 1), (2, -1), "RIGHT"),
+                    ("ALIGN", (1, 0), (2, -1), "CENTER"),
+                    ("ALIGN", (3, 1), (3, -1), "RIGHT"),
                     ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                     ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
                     ("FONTSIZE", (0, 0), (-1, -1), 6),
@@ -5362,6 +5657,8 @@ class App(tk.Tk):
                 ]
             )
         )
+        for row_index in hospital_row_indexes:
+            main_table.setStyle(TableStyle([("BACKGROUND", (0, row_index), (-1, row_index), colors.HexColor("#fbe4e6"))]))
         story.extend([main_table, Spacer(1, 2 * mm)])
 
         left_table_data = [

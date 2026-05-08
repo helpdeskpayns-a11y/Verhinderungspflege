@@ -34,7 +34,7 @@ from reportlab.graphics.charts.piecharts import Pie
 from reportlab.graphics.shapes import Drawing, String
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Image as PlatypusImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image as PlatypusImage, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 MONTHS = {
@@ -194,7 +194,7 @@ GERMAN_MONTH_NAMES = {
     11: "November",
     12: "Dezember",
 }
-APP_VERSION = "2.0.3"
+APP_VERSION = "2.0.5"
 APP_PUBLISHER = "Christian Payns"
 APP_SLUG = "VerhinderungspflegeDesktop"
 PROTECTED_PROJECT_FORMAT = "vhp-dpapi-v1"
@@ -615,6 +615,14 @@ def customer_year_key(name, insurance_number="", year=None):
     return f"{person_key}|{resolved_year}"
 
 
+def bool_value(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "ja", "yes", "on")
+    return bool(value)
+
+
 def safe_filename_part(value):
     normalized = unicodedata.normalize("NFC", (value or "").strip())
     cleaned = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in normalized)
@@ -771,6 +779,8 @@ def normalize_data(data):
                 "bank": person.get("bank", ""),
                 "bic": person.get("bic", ""),
                 "iban": person.get("iban", ""),
+                "account_owner_is_different": bool_value(person.get("account_owner_is_different", False)) or bool((person.get("account_owner", "") or "").strip()),
+                "account_owner": person.get("account_owner", "") or "",
             }
         )
 
@@ -791,6 +801,8 @@ def normalize_data(data):
                         "bank": person.get("bank", ""),
                         "bic": person.get("bic", ""),
                         "iban": person.get("iban", ""),
+                        "account_owner_is_different": bool_value(person.get("account_owner_is_different", False)) or bool((person.get("account_owner", "") or "").strip()),
+                        "account_owner": person.get("account_owner", "") or "",
                     }
                 )
 
@@ -919,6 +931,8 @@ def import_workbook(path):
                     "bank": "",
                     "bic": "",
                     "iban": "",
+                    "account_owner_is_different": False,
+                    "account_owner": "",
                 }
             )
     for sheet_name, month_name in MONTHS.items():
@@ -1121,12 +1135,64 @@ class CareDependentDialog(tk.Toplevel):
                 widget = ttk.Entry(frame, textvariable=self.vars[key], width=36)
             widget.grid(row=row, column=column_offset + 1, sticky="ew", pady=4, padx=(0, 12 if column_offset == 0 else 0))
 
+        account_row = math.ceil(len(CARE_DEPENDENT_FIELDS) / 2)
+        account_owner = str(initial.get("account_owner", "") or "")
+        account_owner_is_different = bool_value(initial.get("account_owner_is_different", False)) or bool(account_owner.strip())
+        self.account_owner_different_var = tk.BooleanVar(value=account_owner_is_different)
+        self.account_owner_var = tk.StringVar(value=account_owner)
+        self.account_owner_records = {}
+        self.account_owner_check = ttk.Checkbutton(
+            frame,
+            text="Abweichender Kontoinhaber",
+            variable=self.account_owner_different_var,
+            command=self.update_account_owner_state,
+            style="Card.TCheckbutton",
+        )
+        self.account_owner_check.grid(row=account_row, column=0, columnspan=2, sticky="w", pady=(8, 4))
+        ttk.Label(frame, text="Kontoinhaber").grid(row=account_row, column=2, sticky="w", padx=(0, 8), pady=(8, 4))
+        self.account_owner_combo = ttk.Combobox(
+            frame,
+            textvariable=self.account_owner_var,
+            values=self.account_owner_options(parent, initial.get("name", "")),
+            width=34,
+        )
+        self.account_owner_combo.grid(row=account_row, column=3, sticky="ew", pady=(8, 4))
+        self.account_owner_combo.bind("<<ComboboxSelected>>", lambda _event: self.apply_account_owner_bank_defaults())
+        self.update_account_owner_state()
+
         bar = ttk.Frame(frame, style="Card.TFrame")
-        bar.grid(row=math.ceil(len(CARE_DEPENDENT_FIELDS) / 2), column=0, columnspan=4, sticky="e", pady=(10, 0))
+        bar.grid(row=account_row + 1, column=0, columnspan=4, sticky="e", pady=(10, 0))
         ttk.Button(bar, text="Speichern", command=self.save, style="Primary.TButton").pack(side="left", padx=(0, 8))
         ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="left")
         configure_two_column_form(frame)
         prepare_modal_window(self, parent)
+
+    def account_owner_options(self, parent, current_name):
+        current_name = (current_name or "").strip()
+        names = []
+        seen = set()
+        data = getattr(parent, "data", {})
+        for people_key in ("insured_people", "replacement_people", "care_dependent_people"):
+            for person in data.get(people_key, []):
+                name = person.get("name", "").strip()
+                if not name or name == current_name or name in seen:
+                    continue
+                names.append(name)
+                seen.add(name)
+                self.account_owner_records[name] = person
+        return option_values(self.account_owner_var.get(), names)
+
+    def update_account_owner_state(self):
+        state = "normal" if self.account_owner_different_var.get() else "disabled"
+        self.account_owner_combo.configure(state=state)
+
+    def apply_account_owner_bank_defaults(self):
+        selected = self.account_owner_var.get().strip()
+        person = self.account_owner_records.get(selected, {})
+        for key in ("bank", "bic", "iban"):
+            value = (person.get(key, "") or "").strip()
+            if not self.vars[key].get().strip() and value:
+                self.vars[key].set(value)
 
     def save(self):
         birth_date = self.vars["birth_date"].get().strip()
@@ -1136,7 +1202,16 @@ class CareDependentDialog(tk.Toplevel):
             except ValueError:
                 messagebox.showerror("Pflegebedürftige Person", "Bitte das Geburtsdatum im Format TT.MM.JJJJ eingeben.", parent=self)
                 return
+        account_owner_is_different = self.account_owner_different_var.get()
+        account_owner = self.account_owner_var.get().strip()
+        if account_owner_is_different and not account_owner:
+            messagebox.showerror("Pflegebedürftige Person", "Bitte einen abweichenden Kontoinhaber auswählen oder eintragen.", parent=self)
+            return
+        if account_owner_is_different:
+            self.apply_account_owner_bank_defaults()
         self.result = {key: var.get().strip() for key, var in self.vars.items()}
+        self.result["account_owner_is_different"] = bool(account_owner_is_different)
+        self.result["account_owner"] = account_owner if account_owner_is_different else ""
         self.destroy()
 
 
@@ -1838,6 +1913,7 @@ class App(tk.Tk):
                 [
                     ("Monatsabrechnung PDF", self.print_month),
                     ("Antrag ausfüllen", self.open_application_form),
+                    ("Kundenaufnahme & Datenschutz PDF", self.print_customer_intake_packet),
                     ("Quartalsübersicht PDF", self.print_quarter_summary),
                     ("Jahresansicht PDF", self.print_year),
                     ("CSV exportieren", self.export_csv),
@@ -1905,6 +1981,7 @@ class App(tk.Tk):
             (
                 "Verfügbare Ausgaben:\n"
                 "- Monatsabrechnung als PDF\n"
+                "- Kundenaufnahme & Datenschutz als PDF\n"
                 "- Quartalsübersicht als PDF\n"
                 "- Jahresansicht als PDF\n\n"
                 "Hinweise:\n"
@@ -2408,7 +2485,7 @@ class App(tk.Tk):
 
         self.dep_tree = ttk.Treeview(
             dep_tab,
-            columns=("name", "insurance_number", "health_insurance", "birth_date", "care_level", "street", "house_number", "postal_code", "city", "bank", "bic", "iban"),
+            columns=("name", "insurance_number", "health_insurance", "birth_date", "care_level", "street", "house_number", "postal_code", "city", "account_owner", "bank", "bic", "iban"),
             show="headings",
             style="App.Treeview",
         )
@@ -2422,6 +2499,7 @@ class App(tk.Tk):
             ("house_number", "Hausnummer", 80),
             ("postal_code", "PLZ", 70),
             ("city", "Ort", 100),
+            ("account_owner", "Kontoinhaber", 130),
             ("bank", "Bank", 100),
             ("bic", "BIC", 90),
             ("iban", "IBAN", 150),
@@ -3375,6 +3453,30 @@ class App(tk.Tk):
                 alignment=1,
                 spaceAfter=0,
             ),
+            "body": ParagraphStyle(
+                "pdf_body",
+                parent=styles["Normal"],
+                fontName=regular_font,
+                fontSize=7,
+                leading=9,
+                spaceAfter=2,
+            ),
+            "body_bold": ParagraphStyle(
+                "pdf_body_bold",
+                parent=styles["Normal"],
+                fontName=bold_font,
+                fontSize=7,
+                leading=9,
+                spaceAfter=2,
+            ),
+            "small": ParagraphStyle(
+                "pdf_small",
+                parent=styles["Normal"],
+                fontName=regular_font,
+                fontSize=5.5,
+                leading=7,
+                spaceAfter=0,
+            ),
         }
 
     def pdf_paragraph(self, text, style):
@@ -3545,6 +3647,12 @@ class App(tk.Tk):
             if name and person.get("name", "").strip() == name:
                 return person
         return {}
+
+    def dependent_account_owner(self, dependent, fallback_name=""):
+        account_owner = (dependent.get("account_owner", "") or "").strip()
+        if bool_value(dependent.get("account_owner_is_different", False)) and account_owner:
+            return account_owner
+        return (fallback_name or dependent.get("name", "") or "").strip()
 
     def join_address_line(self, person):
         return " ".join(part for part in [person.get("street", "").strip(), person.get("house_number", "").strip()] if part).strip()
@@ -4499,6 +4607,7 @@ class App(tk.Tk):
                     p.get("house_number", ""),
                     p.get("postal_code", ""),
                     p.get("city", ""),
+                    self.dependent_account_owner(p, p.get("name", "")),
                     p.get("bank", ""),
                     p.get("bic", ""),
                     p.get("iban", ""),
@@ -5558,6 +5667,269 @@ class App(tk.Tk):
         pdf_path = self.save_novitas_application_pdf(self.build_application_form_defaults("Novitas BKK", context))
         self.open_pdf_file(pdf_path)
 
+    def form_field_value(self, value):
+        text = str(value or "").strip()
+        return text if text else " "
+
+    def yes_no_boxes(self, yes=False, no=False):
+        return f"{'[x]' if yes else '[ ]'} Ja    {'[x]' if no else '[ ]'} Nein"
+
+    def build_customer_form_table(self, title, rows, styles, content_width):
+        label_width = 37 * mm
+        value_width = (content_width - (2 * label_width)) / 2
+        data = [[self.pdf_paragraph(title, styles["cell_bold"]), "", "", ""]]
+        spans = [("SPAN", (0, 0), (-1, 0))]
+        for row in rows:
+            row_index = len(data)
+            if len(row) == 2:
+                data.append([
+                    self.pdf_paragraph(row[0], styles["cell_bold"]),
+                    self.pdf_paragraph(self.form_field_value(row[1]), styles["cell"]),
+                    "",
+                    "",
+                ])
+                spans.append(("SPAN", (1, row_index), (-1, row_index)))
+            else:
+                data.append([
+                    self.pdf_paragraph(row[0], styles["cell_bold"]),
+                    self.pdf_paragraph(self.form_field_value(row[1]), styles["cell"]),
+                    self.pdf_paragraph(row[2], styles["cell_bold"]),
+                    self.pdf_paragraph(self.form_field_value(row[3]), styles["cell"]),
+                ])
+        table = Table(data, colWidths=[label_width, value_width, label_width, value_width], repeatRows=1)
+        table.setStyle(
+            TableStyle(
+                [
+                    *spans,
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5e7eb")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#6b7280")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
+        return table
+
+    def build_customer_checklist_table(self, styles, content_width):
+        rows = [
+            ("[ ] Pflegegradbescheid / Nachweis Pflegegrad", "[ ] Vollmacht / Betreuerausweis falls vorhanden"),
+            ("[ ] Versichertennummer und Krankenkasse geprüft", "[ ] Bankverbindung / abweichender Kontoinhaber geprüft"),
+            ("[ ] Pflegeperson aufgenommen", "[ ] Ersatzpflegeperson aufgenommen"),
+            ("[ ] Datenschutzvereinbarung unterschrieben", "[ ] Aufbewahrungs- und Löschfrist festgelegt"),
+            ("[ ] Antrag bei Pflegekasse erforderlich", "[ ] Sonstige Unterlagen: ______________________________"),
+        ]
+        data = [[self.pdf_paragraph("Unterlagen und interne Prüfung", styles["cell_bold"]), ""]]
+        data.extend([[self.pdf_paragraph(left, styles["cell"]), self.pdf_paragraph(right, styles["cell"])] for left, right in rows])
+        table = Table(data, colWidths=[content_width / 2, content_width / 2])
+        table.setStyle(
+            TableStyle(
+                [
+                    ("SPAN", (0, 0), (-1, 0)),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5e7eb")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#6b7280")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
+        return table
+
+    def build_customer_signature_table(self, title, labels, styles, content_width):
+        data = [[self.pdf_paragraph(title, styles["cell_bold"]), ""]]
+        for left, right in labels:
+            data.append([
+                self.pdf_paragraph(f"Ort, Datum / Unterschrift {left}\n\n________________________________________", styles["cell"]),
+                self.pdf_paragraph(f"Ort, Datum / Unterschrift {right}\n\n________________________________________", styles["cell"]),
+            ])
+        table = Table(data, colWidths=[content_width / 2, content_width / 2])
+        table.setStyle(
+            TableStyle(
+                [
+                    ("SPAN", (0, 0), (-1, 0)),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5e7eb")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#6b7280")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
+        return table
+
+    def print_customer_intake_packet(self):
+        self.apply_base()
+        current_base = self.current_base()
+        dependent = self.lookup_care_dependent_record(current_base.get("insured_person", ""), current_base.get("insurance_number", ""))
+        care_person = self.lookup_person_record("insured_people", current_base.get("care_person", ""))
+        replacement = self.lookup_person_record("replacement_people", current_base.get("replacement_person", ""))
+        styles = self.build_pdf_styles()
+        content_width = A4[0] - (40 * mm)
+        created_at = datetime.now().strftime("%d.%m.%Y")
+        dependent_name = current_base.get("insured_person", "") or dependent.get("name", "")
+        account_owner = self.dependent_account_owner(dependent, dependent_name)
+        account_owner_is_different = bool_value(dependent.get("account_owner_is_different", False))
+
+        story = [
+            self.pdf_paragraph("Kundenaufnahme Verhinderungspflege", styles["title"]),
+            self.pdf_paragraph(f"Aufnahmeformular für neue Kunden | Stand: {created_at}", styles["subtitle"]),
+            self.pdf_paragraph("Dieses Formular dient der strukturierten Aufnahme aller Stammdaten, Bankdaten und Datenschutzangaben für die Abrechnung der Verhinderungspflege.", styles["body"]),
+            Spacer(1, 2 * mm),
+            self.build_customer_form_table(
+                "1. Pflegebedürftige Person",
+                [
+                    ("Name", dependent_name, "Geburtsdatum", dependent.get("birth_date", "")),
+                    ("Versichertennummer", current_base.get("insurance_number", "") or dependent.get("insurance_number", ""), "Pflegegrad", dependent.get("care_level", "")),
+                    ("Krankenkasse", dependent.get("health_insurance", ""), "Telefon", ""),
+                    ("Straße / Hausnummer", self.join_address_line(dependent), "PLZ / Ort", self.join_postal_city(dependent)),
+                    ("E-Mail", "", "Aktenzeichen", ""),
+                    ("Besonderheiten / Hinweise", ""),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_form_table(
+                "2. Vertreter / Bevollmächtigte Person",
+                [
+                    ("Name", "", "Verhältnis", ""),
+                    ("Telefon", "", "E-Mail", ""),
+                    ("Straße / Hausnummer", "", "PLZ / Ort", ""),
+                    ("Vollmacht liegt vor", self.yes_no_boxes(), "Post an Vertreter", self.yes_no_boxes()),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_form_table(
+                "3. Abrechnung und Leistungsdaten",
+                [
+                    ("Abrechnungsjahr", current_base.get("year", ""), "Stundenlohn", self.money_cell_fmt(current_base.get("hourly_wage", 0))),
+                    ("Grund der Verhinderung", current_base.get("reason", ""), "Beziehung", current_base.get("relationship", "")),
+                    ("Wohnsituation Ersatzpflege", current_base.get("residence", ""), "Häusliche Pflege 6 Monate", current_base.get("home_care_last_6_months", "")),
+                    ("Übertrag Kurzzeitpflege", self.money_cell_fmt(current_base.get("short_term_care_transfer", 0)), "Tageslimit Stunden", self.fmt(current_base.get("hourly_limit", 8.0))),
+                ],
+                styles,
+                content_width,
+            ),
+            PageBreak(),
+            self.pdf_paragraph("Kundenaufnahme Verhinderungspflege", styles["title"]),
+            self.pdf_paragraph("Personen, Bankverbindung und Unterlagen", styles["subtitle"]),
+            self.build_customer_form_table(
+                "4. Pflegeperson",
+                [
+                    ("Name", current_base.get("care_person", "") or care_person.get("name", ""), "Telefon", ""),
+                    ("Straße / Hausnummer", self.join_address_line(care_person), "PLZ / Ort", self.join_postal_city(care_person)),
+                    ("E-Mail", "", "Verhältnis zur pflegebedürftigen Person", ""),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_form_table(
+                "5. Ersatzpflegeperson",
+                [
+                    ("Name", current_base.get("replacement_person", "") or replacement.get("name", ""), "Telefon", ""),
+                    ("Straße / Hausnummer", self.join_address_line(replacement), "PLZ / Ort", self.join_postal_city(replacement)),
+                    ("E-Mail", "", "Unterschrift hinterlegt", self.yes_no_boxes(bool(replacement.get("signature_data", "")), not bool(replacement.get("signature_data", "")))),
+                    ("Beziehung", current_base.get("relationship", ""), "Wohnsituation", current_base.get("residence", "")),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_form_table(
+                "6. Bankverbindung für Erstattung",
+                [
+                    ("Kontoinhaber", account_owner, "Abweichender Kontoinhaber", self.yes_no_boxes(account_owner_is_different, not account_owner_is_different)),
+                    ("Bank", dependent.get("bank", ""), "BIC", dependent.get("bic", "")),
+                    ("IBAN", dependent.get("iban", ""), "Gemeinschaftskonto", self.yes_no_boxes()),
+                    ("Hinweis zum Konto", "Bei Eheleuten oder Gemeinschaftskonto Namen exakt wie gewünscht eintragen.", "Geprüft am", ""),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_checklist_table(styles, content_width),
+            Spacer(1, 4 * mm),
+            self.build_customer_signature_table(
+                "Bestätigung Aufnahmeformular",
+                [("Kunde / Bevollmächtigte Person", "Sachbearbeitung")],
+                styles,
+                content_width,
+            ),
+            PageBreak(),
+            self.pdf_paragraph("Datenschutzvereinbarung und Datenschutzhinweise", styles["title"]),
+            self.pdf_paragraph("für die Bearbeitung und Abrechnung der Verhinderungspflege", styles["subtitle"]),
+            self.pdf_paragraph(
+                "Die folgenden Hinweise dienen als Vorlage für die Information bei der Datenerhebung. Verantwortliche Stelle, Kontaktdaten und interne Fristen bitte vor Übergabe ergänzen.",
+                styles["body"],
+            ),
+            Spacer(1, 2 * mm),
+            self.build_customer_form_table(
+                "1. Verantwortliche Stelle",
+                [
+                    ("Name / Firma", APP_PUBLISHER, "Ansprechperson", ""),
+                    ("Straße / Hausnummer", "", "PLZ / Ort", ""),
+                    ("Telefon", "", "E-Mail", ""),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_form_table(
+                "2. Verarbeitung personenbezogener Daten",
+                [
+                    ("Zweck", "Kundenaufnahme, Antragstellung, Abrechnung, Dokumentation und Nachweis der Verhinderungspflege"),
+                    ("Datenarten", "Stammdaten, Kontaktdaten, Versicherungsdaten, Pflegegrad, Abrechnungsdaten, Bankdaten, Vollmachten und Unterschriften"),
+                    ("Empfänger", "Pflegekasse / Krankenkasse, bevollmächtigte Personen und weitere Stellen nur soweit für Antrag, Abrechnung oder Nachweis erforderlich"),
+                    ("Speicherung", "Lokal im geschützten Projektbestand und nur so lange, wie es für Bearbeitung, Nachweis- und Aufbewahrungspflichten erforderlich ist"),
+                    ("Rechte der betroffenen Person", "Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit, Widerspruch und Beschwerde bei einer Datenschutzaufsicht"),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_form_table(
+                "3. Einwilligung und Kenntnisnahme",
+                [
+                    ("[ ]", "Ich habe die Datenschutzhinweise erhalten und verstanden."),
+                    ("[ ]", "Ich willige ein, dass die erforderlichen Daten für Aufnahme, Antragstellung, Abrechnung und Nachweis der Verhinderungspflege verarbeitet werden."),
+                    ("[ ]", "Ich bin damit einverstanden, dass erforderliche Daten an Pflegekasse / Krankenkasse und bevollmächtigte Personen übermittelt werden."),
+                    ("[ ]", "Ich weiß, dass ich eine freiwillige Einwilligung jederzeit mit Wirkung für die Zukunft widerrufen kann."),
+                    ("[ ]", "Ich bestätige, dass die angegebenen Daten richtig und vollständig sind."),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 4 * mm),
+            self.build_customer_signature_table(
+                "Unterschriften Datenschutz",
+                [
+                    ("pflegebedürftige Person", "Bevollmächtigte Person, falls abweichend"),
+                    ("Sachbearbeitung", "weitere Person / Zeuge, falls erforderlich"),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 2 * mm),
+            self.pdf_paragraph(
+                "Hinweis: Diese Vorlage ersetzt keine rechtliche Prüfung. Sie sollte an die tatsächlichen Abläufe, Verantwortlichkeiten und Aufbewahrungsfristen angepasst werden.",
+                styles["small"],
+            ),
+        ]
+
+        filename = f"kundenaufnahme_datenschutz_{safe_filename_part(dependent_name)}_{datetime.now().strftime('%Y%m%d')}.pdf"
+        pdf_path = self.save_pdf_document(self.pdf_path(filename), story)
+        self.open_pdf_file(pdf_path)
+
     def print_month(self):
         self.apply_base()
         month = self.month_var.get()
@@ -5608,7 +5980,7 @@ class App(tk.Tk):
                 hospital_row_indexes.append(len(rows))
 
         paid_wage = totals["budget_cost"] + totals["extra_cost"]
-        account_owner = current_base.get("insured_person", "")
+        account_owner = self.dependent_account_owner(dependent, current_base.get("insured_person", ""))
         signature_date = datetime.now().strftime("%d.%m.%Y")
         content_width = A4[0] - (40 * mm)
         story = [

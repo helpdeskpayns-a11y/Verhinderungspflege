@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(2, 0, 3, 0),
-    prodvers=(2, 0, 3, 0),
+    filevers=(2, 0, 5, 0),
+    prodvers=(2, 0, 5, 0),
     mask=0x3F,
     flags=0x0,
     OS=0x40004,
@@ -16,13 +16,13 @@ VSVersionInfo(
           '040904B0',
           [
             StringStruct('CompanyName', 'Christian Payns'),
-            StringStruct('FileDescription', 'Verhinderungspflege Desktop 2.0.3'),
-            StringStruct('FileVersion', '2.0.3'),
+            StringStruct('FileDescription', 'Verhinderungspflege Desktop 2.0.5'),
+            StringStruct('FileVersion', '2.0.5'),
             StringStruct('InternalName', 'VerhinderungspflegeDesktop'),
             StringStruct('LegalCopyright', 'Copyright (C) Christian Payns'),
             StringStruct('OriginalFilename', 'VerhinderungspflegeDesktop.exe'),
-            StringStruct('ProductName', 'Verhinderungspflege Desktop 2.0.3'),
-            StringStruct('ProductVersion', '2.0.3'),
+            StringStruct('ProductName', 'Verhinderungspflege Desktop 2.0.5'),
+            StringStruct('ProductVersion', '2.0.5'),
           ]
         )
       ]

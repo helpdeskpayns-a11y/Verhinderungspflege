@@ -1,5 +1,9 @@
 # Verhinderungspflege Desktop
 
+[Windows-Setup der aktuellen Version herunterladen](https://github.com/helpdeskpayns-a11y/Verhinderungspflege/releases/latest/download/VerhinderungspflegeDesktopSetup.exe)
+
+Für ein Update die App schließen und das Setup ausführen. In der App öffnet **Hilfe → Auf Updates prüfen** den Download, sobald eine neuere Version verfügbar ist.
+
 Diese Windows-App wurde aus deiner Excel-Struktur abgeleitet und ist so vorbereitet, dass die Daten direkt bearbeitet werden koennen.
 
 ## Funktionen
@@ -68,8 +72,6 @@ Danach liegt das Setup in `installer_output\VerhinderungspflegeDesktopSetup.exe`
 
 Das Setup zeigt beim Installieren einen Lizenztext an, der bestaetigt werden
 muss. Herausgeber im Installer ist `Christian Payns`.
-Das Setup bringt ausserdem das lokale Test-Zertifikat mit und importiert es
-waehrend der Installation automatisch fuer den aktuellen Windows-Benutzer.
 
 ## GitHub
 
@@ -92,15 +94,7 @@ Fuer einen Test auf einem anderen PC reicht jetzt in der Regel diese eine Datei:
 
 - `installer_output\\VerhinderungspflegeDesktopSetup.exe`
 
-Beim ersten Start der Setup-Datei kann Windows trotzdem noch eine Warnung
-anzeigen. Das ist bei der kostenlosen lokalen Test-Signatur normal, weil das
-Zertifikat erst waehrend der Installation auf dem Test-PC eingerichtet wird.
-
-Nach dem Start des Setups passiert automatisch:
-
-- das Test-Zertifikat wird fuer den aktuellen Windows-Benutzer importiert
-- die App wird installiert
-- spaetere Starts auf diesem Benutzerkonto sind dadurch besser vorbereitet
+Auf einem anderen PC kann Windows beim ersten Start des lokal signierten Setups eine Warnung anzeigen.
 
 ## Hinweis
 

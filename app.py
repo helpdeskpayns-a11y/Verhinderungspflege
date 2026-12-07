@@ -60,99 +60,8 @@ ENTRY_STATUS_HOSPITAL = "Krankenhaus"
 ENTRY_STATUS_CONFLICT = "Konflikt"
 ENTRY_STATUS_OPTIONS = [ENTRY_STATUS_BILLABLE, ENTRY_STATUS_HOSPITAL]
 SUPPORTED_HEALTH_INSURANCES = [
-    "AOK - Die Gesundheitskasse für Niedersachsen",
-    "AOK - Die Gesundheitskasse in Hessen",
-    "AOK Baden-Württemberg",
-    "AOK Bayern - Die Gesundheitskasse",
-    "AOK Bremen / Bremerhaven",
-    "AOK Nordost - Die Gesundheitskasse",
-    "AOK NordWest - Die Gesundheitskasse",
-    "AOK PLUS - Die Gesundheitskasse für Sachsen und Thüringen",
-    "AOK Rheinland/Hamburg - Die Gesundheitskasse",
-    "AOK Rheinland-Pfalz/Saarland - Die Gesundheitskasse",
-    "AOK Sachsen-Anhalt - Die Gesundheitskasse",
-    "Audi BKK",
-    "BAHN-BKK",
-    "BARMER",
-    "BERGISCHE KRANKENKASSE",
-    "Bertelsmann BKK",
-    "Betriebskrankenkasse der G.M. Pfaff AG",
-    "Betriebskrankenkasse EWE",
-    "Betriebskrankenkasse Miele",
-    "Betriebskrankenkasse Mobil",
-    "Betriebskrankenkasse PricewaterhouseCoopers",
-    "Betriebskrankenkasse Technoform",
-    "BIG direkt gesund",
-    "BKK Akzo Nobel Bayern",
-    "BKK B. Braun Aesculap",
-    "BKK Deutsche Bank AG",
-    "BKK Diakonie",
-    "BKK EUREGIO",
-    "BKK evm",
-    "BKK exklusiv",
-    "BKK Faber-Castell & Partner",
-    "BKK firmus",
-    "BKK Freudenberg",
-    "BKK GILDEMEISTER SEIDENSTICKER",
-    "BKK Groz-Beckert",
-    "BKK Herkules",
-    "BKK Linde",
-    "BKK MAHLE",
-    "bkk melitta hmr",
-    "BKK mkk - meine krankenkasse",
-    "BKK MTU",
-    "BKK Pfalz",
-    "BKK ProVita",
-    "BKK Public",
-    "BKK Rieker.RICOSTA.Weisser",
-    "BKK Salzgitter",
-    "BKK Scheufelen",
-    "BKK Schwarzwald-Baar-Heuberg",
-    "BKK VDN",
-    "BKK VerbundPlus",
-    "BKK WERRA-MEISSNER",
-    "BKK WIRTSCHAFT UND FINANZEN",
-    "BKK_DürkoppAdler",
-    "BKK24",
-    "BKK-Würth",
-    "BMW BKK",
-    "Bosch BKK",
-    "Continentale Betriebskrankenkasse",
-    "DAK-Gesundheit",
-    "Debeka BKK",
-    "energie-Betriebskrankenkasse",
-    "EY Betriebskrankenkasse",
-    "Handelskrankenkasse (hkk)",
-    "Heimat Krankenkasse",
-    "HEK - Hanseatische Krankenkasse",
-    "IKK - Die Innovationskasse",
-    "IKK classic",
-    "IKK gesund plus",
-    "IKK Südwest",
-    "INNUNGSKRANKENKASSE BRANDENBURG UND BERLIN",
-    "KARL MAYER BKK",
-    "Kaufmännische Krankenkasse - KKH",
-    "KNAPPSCHAFT",
-    "Koenig & Bauer BKK",
-    "Krones Betriebskrankenkasse",
-    "Mercedes-Benz BKK",
-    "Merck BKK",
-    "mhplus Betriebskrankenkasse",
-    "novitas bkk",
-    "Pronova BKK",
-    "R+V Betriebskrankenkasse",
-    "Salus BKK",
-    "SECURVITA BKK",
-    "Siemens-Betriebskrankenkasse (SBK)",
-    "SKD BKK",
-    "Sozialversicherung für Landwirtschaft, Forsten und Gartenbau (SVLFG)",
-    "Südzucker BKK",
-    "Techniker Krankenkasse",
-    "TUI BKK",
-    "VIACTIV Krankenkasse",
+    "Novitas BKK",
     "vivida bkk",
-    "WMF BKK",
-    "ZF BKK",
 ]
 THEME_MODES = {"light": "Hell", "dark": "Dunkel", "win11_beta": "Hell"}
 UI_FONT = "{Segoe UI} 10"
@@ -194,113 +103,19 @@ GERMAN_MONTH_NAMES = {
     11: "November",
     12: "Dezember",
 }
-APP_VERSION = "2.0.5"
+APP_VERSION = "2.0.8"
+SUPPORT_EMAIL = "helpdesk@payns.info"
 APP_PUBLISHER = "Christian Payns"
 APP_SLUG = "VerhinderungspflegeDesktop"
 PROTECTED_PROJECT_FORMAT = "vhp-dpapi-v1"
 GITHUB_REPOSITORY = "helpdeskpayns-a11y/Verhinderungspflege"
 GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPOSITORY}/releases"
 GITHUB_LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/latest"
-AOK_APPLICATION_URL = "https://www.aok.de/pk/versichertenservice/verhinderungspflege-beantragen/"
-TK_APPLICATION_URL = "https://www.tk.de/techniker/pflegeversicherung/ueberblick-pflegeleistungen-pflegegrade/zu-hause-gepflegt/ersatzpflege-verhinderungspflege/wie-stelle-ich-den-antrag-auf-verhinderungspflege-ersatzpflege-2008606"
-BARMER_APPLICATION_URL = "https://www.barmer.de/unsere-leistungen/antraege-bescheinigungen/verhinderungspflege-beantragen-1365364"
-DAK_APPLICATION_PDF_URL = "https://www.dak.de/dak/download/antrag-verhinderungspflege-2111560.pdf"
-VIVIDA_APPLICATION_PDF_URL = "https://www.vividabkk.de/fileadmin/user_upload/Privatkunden/Service/PDF/49050612_Antrag_Verhinderungspflege_bf.pdf"
+VIVIDA_APPLICATION_PDF_URL = "https://www.vividabkk.de/fileadmin/user_upload/Privatkunden/Service/PDF/Antrag_auf_Verhinderungspflege_2026_bf.pdf"
 NOVITAS_APPLICATION_PDF_URL = "https://www.novitas-bkk.de/_daten/dokumente/online_geschaeftstelle/nov_verhinderungspflege.pdf"
 OFFICIAL_INSURER_HOMEPAGES = {
-    "AOK - Die Gesundheitskasse für Niedersachsen": "https://www.aok.de/niedersachsen",
-    "AOK - Die Gesundheitskasse in Hessen": "https://www.aok.de/hessen",
-    "AOK Baden-Württemberg": "https://www.aok.de/baden-wuerttemberg/index.php",
-    "AOK Bayern - Die Gesundheitskasse": "https://www.aok.de/bayern",
-    "AOK Bremen / Bremerhaven": "https://www.aok.de/bremen",
-    "AOK Nordost - Die Gesundheitskasse": "https://www.aok.de/nordost/",
-    "AOK NordWest - Die Gesundheitskasse": "https://www.aok.de/nordwest",
-    "AOK PLUS - Die Gesundheitskasse für Sachsen und Thüringen": "https://www.aok.de/aokplus",
-    "AOK Rheinland/Hamburg - Die Gesundheitskasse": "https://www.aok.de/rheinland-hamburg",
-    "AOK Rheinland-Pfalz/Saarland - Die Gesundheitskasse": "https://www.aok.de/rheinland-pfalz-saarland/",
-    "AOK Sachsen-Anhalt - Die Gesundheitskasse": "https://www.aok.de/sachsen-anhalt",
-    "Audi BKK": "https://www.Audibkk.de",
-    "BAHN-BKK": "https://www.bahn-bkk.de",
-    "BARMER": "https://www.barmer.de",
-    "BERGISCHE KRANKENKASSE": "https://www.bergische-krankenkasse.de",
-    "Bertelsmann BKK": "https://www.bertelsmann-bkk.de",
-    "Betriebskrankenkasse der G.M. Pfaff AG": "https://www.bkk-pfaff.de",
-    "Betriebskrankenkasse EWE": "https://www.bkk-ewe.de",
-    "Betriebskrankenkasse Miele": "https://www.bkk-miele.de",
-    "Betriebskrankenkasse Mobil": "https://www.mobil-krankenkasse.de",
-    "Betriebskrankenkasse PricewaterhouseCoopers": "https://www.bkk-pwc.de",
-    "Betriebskrankenkasse Technoform": "https://www.bkk-technoform.de",
-    "BIG direkt gesund": "https://www.big-direkt.de",
-    "BKK Akzo Nobel Bayern": "https://www.bkk-akzo.de",
-    "BKK B. Braun Aesculap": "https://www.bkk-bba.de",
-    "BKK Deutsche Bank AG": "https://www.bkk-deutsche-bank.de",
-    "BKK Diakonie": "https://www.bkk-diakonie.de",
-    "BKK EUREGIO": "https://www.bkk-euregio.de",
-    "BKK evm": "https://www.bkk-evm.de",
-    "BKK exklusiv": "https://www.bkkexklusiv.de",
-    "BKK Faber-Castell & Partner": "https://www.bkk-faber-castell.de",
-    "BKK firmus": "https://www.bkk-firmus.de",
-    "BKK Freudenberg": "https://www.bkk-freudenberg.de",
-    "BKK GILDEMEISTER SEIDENSTICKER": "https://www.bkkgs.de",
-    "BKK Groz-Beckert": "https://www.bkk-gb.de",
-    "BKK Herkules": "https://www.bkk-herkules.de/",
-    "BKK Linde": "https://www.bkk-linde.de",
-    "BKK MAHLE": "https://www.bkk-mahle.de",
-    "bkk melitta hmr": "https://www.bkk-melitta-hmr.de/",
-    "BKK mkk - meine krankenkasse": "https://www.meine-krankenkasse.de",
-    "BKK MTU": "https://www.bkk-mtu.de",
-    "BKK Pfalz": "https://www.bkkpfalz.de",
-    "BKK ProVita": "https://www.bkk-provita.de/",
-    "BKK Public": "https://www.bkk-public.de",
-    "BKK Rieker.RICOSTA.Weisser": "https://www.bkk-rrw.de",
-    "BKK Salzgitter": "https://www.bkk-salzgitter.de",
-    "BKK Scheufelen": "https://www.bkk-scheufelen.de",
-    "BKK Schwarzwald-Baar-Heuberg": "https://www.bkk-sbh.de",
-    "BKK VDN": "https://www.bkk-vdn.de",
-    "BKK VerbundPlus": "https://www.bkk-verbundplus.de",
-    "BKK WERRA-MEISSNER": "https://www.bkk-werra-meissner.de",
-    "BKK WIRTSCHAFT UND FINANZEN": "https://www.bkk-wf.de/",
-    "BKK_DürkoppAdler": "https://www.bkk-da.de",
-    "BKK24": "https://www.bkk24.de",
-    "BKK-Würth": "https://www.bkk-wuerth.de",
-    "BMW BKK": "https://www.bmwbkk.de",
-    "Bosch BKK": "https://www.bosch-bkk.de",
-    "Continentale Betriebskrankenkasse": "https://www.continentale-bkk.de",
-    "DAK-Gesundheit": "https://www.dak.de",
-    "Debeka BKK": "https://www.debeka-bkk.de",
-    "energie-Betriebskrankenkasse": "https://www.energie-bkk.de",
-    "EY Betriebskrankenkasse": "https://www.ey-bkk.de",
-    "Handelskrankenkasse (hkk)": "https://www.hkk.de",
-    "Heimat Krankenkasse": "https://www.heimat-krankenkasse.de",
-    "HEK - Hanseatische Krankenkasse": "https://www.hek.de",
-    "IKK - Die Innovationskasse": "https://www.die-ik.de",
-    "IKK classic": "https://www.ikk-classic.de",
-    "IKK gesund plus": "https://www.ikk-gesundplus.de",
-    "IKK Südwest": "https://www.ikk-suedwest.de",
-    "INNUNGSKRANKENKASSE BRANDENBURG UND BERLIN": "https://www.ikkbb.de",
-    "KARL MAYER BKK": "https://www.karlmayer-bkk.de",
-    "Kaufmännische Krankenkasse - KKH": "https://www.kkh.de",
-    "KNAPPSCHAFT": "https://www.knappschaft.de",
-    "Koenig & Bauer BKK": "https://www.koenig-bauer-bkk.de",
-    "Krones Betriebskrankenkasse": "https://www.bkk-krones.de",
-    "Mercedes-Benz BKK": "https://www.mercedes-benz-bkk.com//",
-    "Merck BKK": "https://www.merck-bkk.de",
-    "mhplus Betriebskrankenkasse": "https://www.mhplus.de",
-    "novitas bkk": "https://www.novitas-bkk.de",
-    "Pronova BKK": "https://www.pronovabkk.de",
-    "R+V Betriebskrankenkasse": "https://www.ruv-bkk.de",
-    "Salus BKK": "https://www.salus-bkk.de",
-    "SECURVITA BKK": "https://www.securvita.de",
-    "Siemens-Betriebskrankenkasse (SBK)": "https://www.sbk.org",
-    "SKD BKK": "https://www.skd-bkk.de",
-    "Sozialversicherung für Landwirtschaft, Forsten und Gartenbau (SVLFG)": "https://www.svlfg.de",
-    "Südzucker BKK": "https://www.suedzucker-bkk.de",
-    "Techniker Krankenkasse": "https://www.tk.de",
-    "TUI BKK": "https://www.tui-bkk.de/",
-    "VIACTIV Krankenkasse": "https://www.viactiv.de",
+    "Novitas BKK": "https://www.novitas-bkk.de",
     "vivida bkk": "https://www.vividabkk.de/",
-    "WMF BKK": "https://www.wmf-bkk.de",
-    "ZF BKK": "https://www.zfbkk.de",
 }
 
 
@@ -371,47 +186,6 @@ def build_insurer_registry():
             "source_url": homepage,
         }
 
-    for insurer in SUPPORTED_HEALTH_INSURANCES:
-        if insurer.startswith("AOK "):
-            registry[insurer.casefold()] = {
-                "label": insurer,
-                "mode": "regional_external",
-                "summary": "Offizieller AOK-Weg mit regionaler Auswahl",
-                "detail": (
-                    "Die AOK verwendet regionale Formulare. Zuerst muss über Postleitzahl oder AOK-Auswahl "
-                    "die zuständige regionale AOK ermittelt werden."
-                ),
-                "source_name": "AOK Antrag auf Verhinderungspflege",
-                "source_url": AOK_APPLICATION_URL,
-            }
-
-    registry["techniker krankenkasse"] = {
-        "label": "Techniker Krankenkasse",
-        "mode": "reimbursement_external",
-        "summary": "Offizieller TK-Weg: in der Regel nachträgliche Abrechnung",
-        "detail": (
-            "Die TK weist aktuell darauf hin, dass die Verhinderungspflege in der Regel nicht im Voraus beantragt "
-            "werden muss, sondern über die Abrechnung beziehungsweise Nachweise eingereicht wird."
-        ),
-        "source_name": "TK Verhinderungspflege",
-        "source_url": TK_APPLICATION_URL,
-    }
-    registry["barmer"] = {
-        "label": "BARMER",
-        "mode": "official_pdf_external",
-        "summary": "Offizielles BARMER-Formular auf der BARMER-Seite",
-        "detail": "Für die BARMER ist eine offizielle PDF-Vorlage auf der Kassen-Webseite hinterlegt.",
-        "source_name": "BARMER Verhinderungspflege beantragen",
-        "source_url": BARMER_APPLICATION_URL,
-    }
-    registry["dak-gesundheit"] = {
-        "label": "DAK-Gesundheit",
-        "mode": "official_pdf_external",
-        "summary": "Offizielles DAK-Formular als PDF",
-        "detail": "Für die DAK-Gesundheit ist ein offizielles PDF-Formular hinterlegt.",
-        "source_name": "DAK Antrag auf Leistungen bei Verhinderung der Pflegeperson",
-        "source_url": DAK_APPLICATION_PDF_URL,
-    }
     registry["vivida bkk"] = {
         "label": "vivida bkk",
         "mode": "app_special_pdf",
@@ -432,97 +206,7 @@ def build_insurer_registry():
 
 
 INSURER_REGISTRY = build_insurer_registry()
-SPECIAL_APPLICATION_CONFIGS = {
-    "handelskrankenkasse (hkk)": {
-        "title": "Antrag auf Verhinderungspflege",
-        "header_lines": ["hkk Pflegekasse"],
-        "source_name": "hkk Antrag auf Verhinderungspflege",
-        "source_url": "https://www.hkk.de/fileadmin/dateien/allgemeines_uebergeordnet/antraege/pflege/231012_hkk_formular_antrag_verhinderungspflege_a4_2023_asf_web_update.pdf",
-        "note": "Die PDF wurde auf Basis des offiziellen hkk-Formulars vorbereitet.",
-        "extra_fields": [
-            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
-            {"key": "dependent_phone", "label": "Telefon pflegebedürftige Person"},
-        ],
-    },
-    "hek - hanseatische krankenkasse": {
-        "title": "Leistungen der Verhinderungspflege",
-        "header_lines": ["HEK Pflegezentrum", "22039 Hamburg"],
-        "source_name": "HEK Antrag Verhinderungspflege",
-        "source_url": "https://www.hek.de/fileadmin/user_upload/data/Dokumente_Website/Downloads/antrag-verhinderungspflege-hek-07-25.pdf",
-        "note": "Die PDF wurde auf Basis des offiziellen HEK-Formulars vorbereitet.",
-        "extra_fields": [
-            {"key": "birth_date", "label": "Geburtsdatum", "required": True, "date": True},
-            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
-            {"key": "dependent_phone", "label": "Telefon pflegebedürftige Person"},
-        ],
-    },
-    "kaufmännische krankenkasse - kkh": {
-        "title": "Antrag auf Verhinderungspflege",
-        "header_lines": ["KKH Kaufmännische Krankenkasse", "30125 Hannover"],
-        "source_name": "KKH Antrag Verhinderungspflege",
-        "source_url": "https://www.kkh.de/content/dam/kkh/dokumente/antraege-formulare/antrag-verhinderungspflege.pdf",
-        "note": "Die PDF wurde auf Basis des offiziellen KKH-Formulars vorbereitet.",
-        "extra_fields": [
-            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
-            {"key": "dependent_phone", "label": "Telefon pflegebedürftige Person"},
-        ],
-    },
-    "ikk classic": {
-        "title": "Antrag auf Verhinderungspflege",
-        "header_lines": ["IKK classic", "04063 Leipzig"],
-        "source_name": "IKK classic Antrag auf Verhinderungspflege",
-        "source_url": "https://www.ikk-classic.de/assets/506/11506_ikkc_web_pdf.pdf",
-        "note": "Die PDF wurde auf Basis des offiziellen IKK-classic-Formulars vorbereitet.",
-        "extra_fields": [
-            {"key": "dependent_address", "label": "Angaben zum Antragsteller (Adresse)", "required": True},
-            {"key": "dependent_phone", "label": "Telefonnummer"},
-        ],
-    },
-    "siemens-betriebskrankenkasse (sbk)": {
-        "title": "Antrag Verhinderungspflege",
-        "header_lines": ["Siemens-Betriebskrankenkasse (SBK)"],
-        "source_name": "SBK Antrag Verhinderungspflege",
-        "source_url": "https://www.sbk.org/beratung-leistungen/pflege/pflegende-angehoerige/kurzzeit-und-verhinderungspflege/",
-        "note": "Die PDF wurde auf Basis des offiziellen SBK-Antragswegs vorbereitet.",
-        "extra_fields": [
-            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
-        ],
-    },
-    "debeka bkk": {
-        "title": "Antrag auf Leistungen bei Verhinderung der Pflegeperson (§ 39 SGB XI)",
-        "header_lines": ["Debeka BKK Pflegekasse", "56048 Koblenz"],
-        "source_name": "Debeka BKK Antrag Verhinderungspflege",
-        "source_url": "https://www.debeka-bkk.de/fileadmin/data/PDF/Pflege/230120_BKK305_DEBEKA-BKK_FORM_Verhinderungspflege.pdf",
-        "note": "Die PDF wurde auf Basis des offiziellen Debeka-BKK-Formulars vorbereitet.",
-        "extra_fields": [
-            {"key": "birth_date", "label": "Geburtsdatum", "required": True, "date": True},
-            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
-            {"key": "dependent_phone", "label": "Telefon pflegebedürftige Person"},
-        ],
-    },
-    "pronova bkk": {
-        "title": "Antrag auf Leistungen aus dem Gemeinsamen Jahresbetrag",
-        "header_lines": ["Pronova BKK Pflegekasse", "67058 Ludwigshafen"],
-        "source_name": "Pronova BKK Antrag auf Leistungen aus dem Gemeinsamen Jahresbetrag",
-        "source_url": "https://www.pronovabkk.de/media/pdf-downloads/leistungen/pflege/pflege-antraege-ueberarbeitet/antrag-auf-leistungen-aus-dem-gemeinsamen-jahresbetrag.pdf",
-        "note": "Die PDF wurde auf Basis des offiziellen Pronova-BKK-Formulars vorbereitet.",
-        "extra_fields": [
-            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
-        ],
-    },
-    "viactiv krankenkasse": {
-        "title": "Abrechnung Gemeinsamer Jahresbetrag: Verhinderungspflege durch Privatperson",
-        "header_lines": ["VIACTIV Krankenkasse"],
-        "source_name": "VIACTIV Verhinderungspflege durch Privatperson – Antrag und Abrechnung",
-        "source_url": "https://files.viactiv.de/uploads/2025_10_08_VIACTIV-Abrechnung-Gemeinsamer-Jahresbetrag-Verhinderungspflege_durch-Privatperson_beschreibbar.pdf",
-        "note": "Die PDF wurde auf Basis des offiziellen VIACTIV-Formulars vorbereitet.",
-        "extra_fields": [
-            {"key": "birth_date", "label": "Geburtsdatum", "required": True, "date": True},
-            {"key": "dependent_address", "label": "Anschrift pflegebedürftige Person", "required": True},
-            {"key": "care_person_address", "label": "Anschrift bisherige Pflegeperson", "required": True},
-        ],
-    },
-}
+SPECIAL_APPLICATION_CONFIGS = {}
 for _key, _config in SPECIAL_APPLICATION_CONFIGS.items():
     if _key in INSURER_REGISTRY:
         INSURER_REGISTRY[_key] = {
@@ -553,6 +237,14 @@ def base_template():
         "hourly_wage": 0.0,
         "retention_until": "",
         "retention_note": "",
+        "privacy_notice_date": "",
+        "consent_data_processing": False,
+        "consent_data_transfer": False,
+        "consent_pdf_documentation": False,
+        "consent_signature_date": "",
+        "consent_representative": "",
+        "privacy_review_note": "",
+        "privacy_review_at": "",
     }
 
 
@@ -1122,12 +814,15 @@ class CareDependentDialog(tk.Toplevel):
         for index, (key, label) in enumerate(CARE_DEPENDENT_FIELDS):
             row, column_offset = dialog_grid_position(index)
             ttk.Label(frame, text=label).grid(row=row, column=column_offset, sticky="w", padx=(0, 8), pady=4)
-            self.vars[key] = tk.StringVar(value=initial.get(key, ""))
+            value = initial.get(key, "")
+            if key == "health_insurance" and value not in SUPPORTED_HEALTH_INSURANCES:
+                value = ""
+            self.vars[key] = tk.StringVar(value=value)
             if key == "health_insurance":
                 widget = ttk.Combobox(
                     frame,
                     textvariable=self.vars[key],
-                    values=option_values(initial.get(key, ""), SUPPORTED_HEALTH_INSURANCES),
+                    values=SUPPORTED_HEALTH_INSURANCES,
                     state="readonly",
                     width=34,
                 )
@@ -1392,6 +1087,89 @@ class RetentionDialog(Dialog):
         self.result = {
             "retention_until": retention_until,
             "retention_note": self.vars["retention_note"].get().strip(),
+        }
+        self.destroy()
+
+
+class PrivacyConsentDialog(tk.Toplevel):
+    def __init__(self, parent, initial=None):
+        super().__init__(parent)
+        self.title("Einwilligungen & Datenschutzprüfung")
+        self.result = None
+        self.resizable(True, True)
+        initial = initial or {}
+        self.notice_date_var = tk.StringVar(value=initial.get("privacy_notice_date", ""))
+        self.signature_date_var = tk.StringVar(value=initial.get("consent_signature_date", ""))
+        self.representative_var = tk.StringVar(value=initial.get("consent_representative", ""))
+        self.review_note_var = tk.StringVar(value=initial.get("privacy_review_note", ""))
+        self.processing_var = tk.BooleanVar(value=bool_value(initial.get("consent_data_processing", False)))
+        self.transfer_var = tk.BooleanVar(value=bool_value(initial.get("consent_data_transfer", False)))
+        self.pdf_var = tk.BooleanVar(value=bool_value(initial.get("consent_pdf_documentation", False)))
+
+        _, frame = build_dialog_shell(
+            self,
+            "Einwilligungen & Datenschutzprüfung",
+            "Hier wird pro Kunde dokumentiert, ob Hinweise, Einwilligungen, Datenweitergabe und PDF-Dokumentation geprüft wurden.",
+            wraplength=640,
+        )
+        fields = [
+            ("Datenschutzhinweise erhalten am", self.notice_date_var),
+            ("Unterschrift / Bestätigung am", self.signature_date_var),
+            ("Bevollmächtigte Person", self.representative_var),
+            ("Interner Prüfvermerk", self.review_note_var),
+        ]
+        for row, (label, variable) in enumerate(fields):
+            ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=4)
+            ttk.Entry(frame, textvariable=variable, width=44).grid(row=row, column=1, sticky="ew", pady=4)
+
+        check_row = len(fields)
+        checks = [
+            ("Einwilligung zur Datenverarbeitung liegt vor", self.processing_var),
+            ("Einwilligung zur Datenweitergabe an Pflegekasse/Bevollmächtigte liegt vor", self.transfer_var),
+            ("PDF-Dokumentation und Ablagehinweise wurden erklärt", self.pdf_var),
+        ]
+        for offset, (label, variable) in enumerate(checks):
+            ttk.Checkbutton(frame, text=label, variable=variable, style="Card.TCheckbutton").grid(
+                row=check_row + offset,
+                column=0,
+                columnspan=2,
+                sticky="w",
+                pady=(6 if offset == 0 else 2, 2),
+            )
+
+        bar = ttk.Frame(frame, style="Card.TFrame")
+        bar.grid(row=check_row + len(checks), column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(bar, text="Speichern", command=self.save, style="Primary.TButton").pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Abbrechen", command=self.destroy, style="Soft.TButton").pack(side="left")
+        frame.columnconfigure(1, weight=1)
+        prepare_modal_window(self, parent)
+
+    def validate_date(self, value, label):
+        if not value:
+            return True
+        try:
+            datetime.strptime(value, "%d.%m.%Y")
+            return True
+        except ValueError:
+            messagebox.showerror("Datenschutzprüfung", f"Bitte '{label}' im Format TT.MM.JJJJ eingeben.", parent=self)
+            return False
+
+    def save(self):
+        notice_date = self.notice_date_var.get().strip()
+        signature_date = self.signature_date_var.get().strip()
+        if not self.validate_date(notice_date, "Datenschutzhinweise erhalten am"):
+            return
+        if not self.validate_date(signature_date, "Unterschrift / Bestätigung am"):
+            return
+        self.result = {
+            "privacy_notice_date": notice_date,
+            "consent_data_processing": bool(self.processing_var.get()),
+            "consent_data_transfer": bool(self.transfer_var.get()),
+            "consent_pdf_documentation": bool(self.pdf_var.get()),
+            "consent_signature_date": signature_date,
+            "consent_representative": self.representative_var.get().strip(),
+            "privacy_review_note": self.review_note_var.get().strip(),
+            "privacy_review_at": datetime.now().strftime("%d.%m.%Y %H:%M"),
         }
         self.destroy()
 
@@ -1923,6 +1701,9 @@ class App(tk.Tk):
                 "Datenschutz",
                 [
                     ("DSGVO-Hinweise", self.show_privacy_help),
+                    ("Datenschutz-Cockpit", self.show_privacy_dashboard),
+                    ("Einwilligungen verwalten", self.open_privacy_consent_dialog),
+                    ("Datenschutz-Nachweis PDF", self.print_privacy_evidence_pdf),
                     ("Zugangsschutz konfigurieren", self.configure_security),
                     ("App jetzt sperren", self.lock_now),
                     ("Geschützte Projektdatei speichern", self.save_secure_project),
@@ -1945,6 +1726,7 @@ class App(tk.Tk):
                 "Hilfe",
                 [
                     ("Dokumentation", self.open_documentation),
+                    (f"Support: {SUPPORT_EMAIL}", self.open_support_email),
                     ("Druckhinweise", self.show_print_help),
                     ("Auf Updates prüfen", self.check_for_updates),
                     ("Versionsinfo", self.show_version_info),
@@ -1962,6 +1744,9 @@ class App(tk.Tk):
     def show_main_tab(self, tab):
         if hasattr(self, "main_tabs"):
             self.main_tabs.select(tab)
+
+    def open_support_email(self):
+        self.open_web_target(f"mailto:{SUPPORT_EMAIL}", "Support")
 
     def open_documentation(self):
         readme_path = Path(__file__).resolve().parent / "README.md"
@@ -2004,6 +1789,10 @@ class App(tk.Tk):
                 "- Export und Löschung pro Kunde\n"
                 "- optionaler PIN-Schutz und automatische App-Sperre\n"
                 "- Löschfrist pro Kunde mit Prüfhinweis\n"
+                "- Datenschutz-Cockpit mit Ampel pro Kunde\n"
+                "- dokumentierte Einwilligungen für Verarbeitung, Weitergabe und PDF-Ablage\n"
+                "- Datenschutz-Nachweis PDF mit technischen und organisatorischen Maßnahmen\n"
+                "- Warnung vor sensiblen Ausgaben, wenn Datenschutzpunkte offen sind\n"
                 "- Projektbetrieb nur noch mit geschützten .vhp-Dateien\n\n"
                 "Wichtig:\n"
                 "- Für vollständige DSGVO-Konformität sind zusätzlich organisatorische Maßnahmen nötig,\n"
@@ -2026,10 +1815,10 @@ class App(tk.Tk):
                 "- Monats-, Quartals- und Jahresauswertungen\n"
                 "- PDF-Ausgabe und Windows-Installation\n"
                 "- DSGVO-Basispaket mit geschützten Projektdateien\n"
-                "- PIN-Schutz, automatische Sperre und Löschfristen\n"
+                "- Datenschutz-Cockpit, Einwilligungen, Nachweis-PDF, PIN-Schutz und Löschfristen\n"
                 "- Updateprüfung über GitHub Releases\n"
-                "- Krankenkassen-Register mit offiziellem Verfahrensweg\n"
-                "- Erweiterte Spezialanträge für große Krankenkassen"
+                "- Krankenkassen-Register für Novitas BKK und vivida bkk\n"
+                "- Erweiterte Spezialanträge für die hinterlegten Krankenkassen"
             ),
             parent=self,
         )
@@ -2782,6 +2571,9 @@ class App(tk.Tk):
             raw = json.load(f)
         if isinstance(raw, dict) and raw.get("format") == PROTECTED_PROJECT_FORMAT:
             payload = base64.b64decode(raw.get("payload", ""))
+            expected_hash = raw.get("payload_sha256", "")
+            if expected_hash and hashlib.sha256(payload).hexdigest() != expected_hash:
+                raise ValueError("Die geschützte Projektdatei ist beschädigt oder wurde verändert.")
             decrypted = windows_unprotect_bytes(payload)
             return json.loads(decrypted.decode("utf-8"))
         raise ValueError("Die Projektdatei ist nicht im erwarteten geschützten Format gespeichert.")
@@ -2800,10 +2592,20 @@ class App(tk.Tk):
             "app": "Verhinderungspflege Desktop",
             "app_version": APP_VERSION,
             "saved_at": datetime.now().isoformat(timespec="seconds"),
+            "payload_sha256": hashlib.sha256(encrypted).hexdigest(),
             "payload": base64.b64encode(encrypted).decode("ascii"),
         }
-        with open(target, "w", encoding="utf-8") as f:
-            json.dump(wrapper, f, ensure_ascii=False, indent=2)
+        temp_target = target.with_name(f"{target.name}.tmp")
+        try:
+            with open(temp_target, "w", encoding="utf-8") as f:
+                json.dump(wrapper, f, ensure_ascii=False, indent=2)
+            os.replace(temp_target, target)
+        finally:
+            try:
+                if temp_target.exists():
+                    temp_target.unlink()
+            except OSError:
+                pass
 
     def data_protection_export(self):
         self.apply_base()
@@ -2852,6 +2654,7 @@ class App(tk.Tk):
             suggested = self.protected_project_suggestion()
             text = f"Datenschutzstatus: Noch nicht gespeichert | Empfohlener Speicherort: {suggested}"
         self.privacy_status_label.configure(text=text)
+        self.update_privacy_level_label()
 
     def retention_info_for_base(self, base=None):
         current_base = base or self.current_base()
@@ -2884,6 +2687,137 @@ class App(tk.Tk):
         info = self.retention_info_for_base()
         date_part = f" ({info['date']})" if info.get("date") else ""
         self.retention_status_label.configure(text=f"Löschfrist: {info['status']}{date_part} | {info['detail']}")
+
+    def privacy_assessment(self, base=None):
+        current_base = base or self.current_base()
+        checks = []
+
+        def add(label, ok, detail, priority="warn"):
+            checks.append({"label": label, "ok": bool(ok), "detail": detail, "priority": priority})
+
+        protected = bool(self.current_file and self.project_file_is_protected(self.current_file))
+        add(
+            "Geschützte Projektdatei",
+            protected,
+            "Aktuelle Datei ist als .vhp mit Windows-DPAPI gespeichert." if protected else "Projekt bitte als geschützte .vhp-Datei im Datenordner speichern.",
+            "critical",
+        )
+        add(
+            "PIN-Schutz und automatische Sperre",
+            self.security_enabled(),
+            (
+                f"Aktiv, automatische Sperre nach {self.security_settings.get('idle_timeout_minutes', 15)} Minuten."
+                if self.security_enabled()
+                else "Startschutz und automatische Sperre sollten aktiviert sein."
+            ),
+            "critical",
+        )
+        retention = self.retention_info_for_base(current_base)
+        add(
+            "Löschfrist",
+            bool(retention.get("date")) and "Ungültige" not in retention.get("status", ""),
+            f"{retention['status']}: {retention['detail']}",
+            "critical",
+        )
+        add(
+            "Einwilligung Datenverarbeitung",
+            bool_value(current_base.get("consent_data_processing", False)),
+            "Liegt vor." if bool_value(current_base.get("consent_data_processing", False)) else "Einwilligung zur Verarbeitung dokumentieren.",
+            "critical",
+        )
+        add(
+            "Einwilligung Datenweitergabe",
+            bool_value(current_base.get("consent_data_transfer", False)),
+            "Liegt vor." if bool_value(current_base.get("consent_data_transfer", False)) else "Einwilligung zur Weitergabe an Pflegekasse/Bevollmächtigte dokumentieren.",
+            "critical",
+        )
+        add(
+            "PDF-Dokumentation erklärt",
+            bool_value(current_base.get("consent_pdf_documentation", False)),
+            "Dokumentiert." if bool_value(current_base.get("consent_pdf_documentation", False)) else "PDF-Ausgaben und Ablagehinweise dokumentieren.",
+            "warn",
+        )
+        add(
+            "Datenschutzhinweis-Datum",
+            bool((current_base.get("privacy_notice_date", "") or "").strip()),
+            current_base.get("privacy_notice_date", "") or "Datum der ausgehändigten Datenschutzhinweise eintragen.",
+            "warn",
+        )
+        add(
+            "Unterschriftsdatum",
+            bool((current_base.get("consent_signature_date", "") or "").strip()),
+            current_base.get("consent_signature_date", "") or "Datum der unterschriebenen Einwilligung eintragen.",
+            "warn",
+        )
+        add(
+            "Geschützter Ausgabeordner",
+            True,
+            f"PDF-Ausgaben liegen lokal unter {self.secure_output_directory()}.",
+            "info",
+        )
+
+        critical_missing = [item for item in checks if not item["ok"] and item["priority"] == "critical"]
+        warning_missing = [item for item in checks if not item["ok"] and item["priority"] == "warn"]
+        if not critical_missing and not warning_missing:
+            level = "Sehr hoch"
+            detail = "Alle Kernpunkte sind dokumentiert."
+        elif not critical_missing:
+            level = "Hoch"
+            detail = f"{len(warning_missing)} Hinweis(e) offen."
+        else:
+            level = "Ausbau nötig"
+            detail = f"{len(critical_missing)} wichtige Punkt(e) offen."
+        return {"level": level, "detail": detail, "checks": checks, "critical_missing": critical_missing, "warning_missing": warning_missing}
+
+    def update_privacy_level_label(self):
+        if not hasattr(self, "privacy_level_label"):
+            return
+        assessment = self.privacy_assessment()
+        self.privacy_level_label.configure(text=f"Datenschutz-Ampel: {assessment['level']} | {assessment['detail']}")
+
+    def privacy_missing_text(self):
+        assessment = self.privacy_assessment()
+        missing = assessment["critical_missing"] + assessment["warning_missing"]
+        if not missing:
+            return ""
+        return "\n".join(f"- {item['label']}: {item['detail']}" for item in missing)
+
+    def confirm_privacy_ready(self, action_label):
+        missing_text = self.privacy_missing_text()
+        if not missing_text:
+            return True
+        return messagebox.askyesno(
+            "Datenschutzprüfung",
+            (
+                f"Vor '{action_label}' sind noch Datenschutzpunkte offen:\n\n"
+                f"{missing_text}\n\n"
+                "Trotzdem fortfahren?"
+            ),
+            parent=self,
+        )
+
+    def show_privacy_dashboard(self):
+        self.apply_base()
+        assessment = self.privacy_assessment()
+        lines = [f"Datenschutz-Ampel: {assessment['level']}", assessment["detail"], ""]
+        for item in assessment["checks"]:
+            mark = "[OK]" if item["ok"] else "[OFFEN]"
+            lines.append(f"{mark} {item['label']}: {item['detail']}")
+        messagebox.showinfo("Datenschutz-Cockpit", "\n".join(lines), parent=self)
+
+    def open_privacy_consent_dialog(self):
+        self.apply_base()
+        current_base = self.current_base()
+        dialog = PrivacyConsentDialog(self, current_base)
+        self.wait_window(dialog)
+        if not dialog.result:
+            return
+        current_base.update(dialog.result)
+        self.sync_root_snapshots()
+        self.update_privacy_level_label()
+        if self.current_file:
+            self.save_current_file_silently()
+        self.status_var.set("Einwilligungen und Datenschutzprüfung aktualisiert")
 
     def due_customers(self):
         due = []
@@ -2926,6 +2860,7 @@ class App(tk.Tk):
         current_base["retention_note"] = dialog.result["retention_note"]
         self.sync_root_snapshots()
         self.update_retention_status_label()
+        self.update_privacy_level_label()
         if self.current_file:
             self.save_current_file_silently()
         self.status_var.set("Löschfrist aktualisiert")
@@ -4064,31 +3999,10 @@ class App(tk.Tk):
         if not insurer_label:
             messagebox.showinfo("Antrag", "Bitte zuerst bei der pflegebedürftigen Person eine Krankenkasse auswählen.", parent=self)
             return
+        if not self.confirm_privacy_ready("Antrag ausfüllen"):
+            return
         entry = self.insurer_registry_entry(insurer_label)
         mode = entry.get("mode")
-        if mode == "regional_external":
-            if messagebox.askyesno(
-                "Antrag",
-                (
-                    f"Für {insurer_label} wird laut Register zuerst die regionale AOK über Postleitzahl oder Auswahl ermittelt.\n\n"
-                    "Offizielle AOK-Seite jetzt öffnen?"
-                ),
-                parent=self,
-            ):
-                self.open_current_insurer_source()
-            return
-        if mode == "reimbursement_external":
-            if messagebox.askyesno(
-                "Antrag",
-                (
-                    f"Für {insurer_label} ist laut offiziellem Weg in der Regel keine Vorab-Beantragung nötig.\n"
-                    "Die Leistung wird meist nachträglich über Abrechnung oder Nachweise eingereicht.\n\n"
-                    "Offizielle TK-Seite jetzt öffnen?"
-                ),
-                parent=self,
-            ):
-                self.open_current_insurer_source()
-            return
         if mode == "official_pdf_external":
             if messagebox.askyesno(
                 "Antrag",
@@ -5013,8 +4927,10 @@ class App(tk.Tk):
         self.retention_status_label.grid(row=base_row + 5, column=0, sticky="w", pady=(4, 0))
         self.insurer_status_label = ttk.Label(main_card, text="", style="MutedWrap.TLabel", justify="left", wraplength=980)
         self.insurer_status_label.grid(row=base_row + 6, column=0, sticky="w", pady=(4, 0))
+        self.privacy_level_label = ttk.Label(main_card, text="", style="MutedWrap.TLabel", justify="left", wraplength=980)
+        self.privacy_level_label.grid(row=base_row + 7, column=0, sticky="w", pady=(4, 0))
         action_bar = ttk.Frame(main_card, style="Card.TFrame")
-        action_bar.grid(row=base_row + 7, column=0, sticky="ew", pady=(12, 0))
+        action_bar.grid(row=base_row + 8, column=0, sticky="ew", pady=(12, 0))
         action_bar.columnconfigure(0, weight=1)
         action_bar.columnconfigure(1, weight=1)
 
@@ -5033,6 +4949,7 @@ class App(tk.Tk):
         right_actions = ttk.Frame(action_bar, style="Card.TFrame")
         right_actions.grid(row=0, column=1, sticky="e")
         ttk.Button(right_actions, text="Löschfrist festlegen", command=self.open_retention_dialog, style="Soft.TButton").pack(side="left")
+        ttk.Button(right_actions, text="Einwilligungen", command=self.open_privacy_consent_dialog, style="Soft.TButton").pack(side="left", padx=(12, 0))
         ttk.Button(right_actions, text="Stundenlohn ändern", command=self.open_settings, style="Soft.TButton").pack(side="left", padx=(12, 0))
         ttk.Button(right_actions, text="Änderungen übernehmen", command=self.apply_base, style="Primary.TButton").pack(side="left", padx=(12, 0))
 
@@ -5146,6 +5063,14 @@ class App(tk.Tk):
             "application_approved": self.application_approved_var.get(),
             "retention_until": current_base.get("retention_until", ""),
             "retention_note": current_base.get("retention_note", ""),
+            "privacy_notice_date": current_base.get("privacy_notice_date", ""),
+            "consent_data_processing": bool_value(current_base.get("consent_data_processing", False)),
+            "consent_data_transfer": bool_value(current_base.get("consent_data_transfer", False)),
+            "consent_pdf_documentation": bool_value(current_base.get("consent_pdf_documentation", False)),
+            "consent_signature_date": current_base.get("consent_signature_date", ""),
+            "consent_representative": current_base.get("consent_representative", ""),
+            "privacy_review_note": current_base.get("privacy_review_note", ""),
+            "privacy_review_at": current_base.get("privacy_review_at", ""),
         }
         target_year = updated_base["year"]
         customer_id = self.ensure_customer_record(updated_base["insured_person"], updated_base["insurance_number"], target_year)
@@ -5309,6 +5234,8 @@ class App(tk.Tk):
 
     def export_current_customer(self):
         self.apply_base()
+        if not self.confirm_privacy_ready("Aktuellen Kunden exportieren"):
+            return
         current_base = self.current_base()
         suggested_name = self.protected_project_suggestion(current_base).name
         path = filedialog.asksaveasfilename(
@@ -5382,6 +5309,8 @@ class App(tk.Tk):
 
     def export_csv(self):
         self.apply_base()
+        if not self.confirm_privacy_ready("CSV exportieren"):
+            return
         current_base = self.current_base()
         suggested_name = f"abrechnung_{safe_filename_part(current_base.get('insured_person', ''))}_{int(num(current_base.get('year', datetime.now().year)))}.csv"
         path = filedialog.asksaveasfilename(title="CSV exportieren", defaultextension=".csv", initialfile=suggested_name, filetypes=[("CSV", "*.csv")])
@@ -5718,7 +5647,9 @@ class App(tk.Tk):
             ("[ ] Pflegegradbescheid / Nachweis Pflegegrad", "[ ] Vollmacht / Betreuerausweis falls vorhanden"),
             ("[ ] Versichertennummer und Krankenkasse geprüft", "[ ] Bankverbindung / abweichender Kontoinhaber geprüft"),
             ("[ ] Pflegeperson aufgenommen", "[ ] Ersatzpflegeperson aufgenommen"),
-            ("[ ] Datenschutzvereinbarung unterschrieben", "[ ] Aufbewahrungs- und Löschfrist festgelegt"),
+            ("[ ] Datenschutzvereinbarung unterschrieben", "[ ] Einwilligung zur Datenweitergabe geprüft"),
+            ("[ ] Aufbewahrungs- und Löschfrist festgelegt", "[ ] PIN-Schutz / Zugriffsschutz geprüft"),
+            ("[ ] Geschützte .vhp-Datei verwendet", "[ ] Datenschutz-Nachweis PDF abgelegt"),
             ("[ ] Antrag bei Pflegekasse erforderlich", "[ ] Sonstige Unterlagen: ______________________________"),
         ]
         data = [[self.pdf_paragraph("Unterlagen und interne Prüfung", styles["cell_bold"]), ""]]
@@ -5763,6 +5694,103 @@ class App(tk.Tk):
             )
         )
         return table
+
+    def print_privacy_evidence_pdf(self):
+        self.apply_base()
+        current_base = self.current_base()
+        assessment = self.privacy_assessment(current_base)
+        styles = self.build_pdf_styles()
+        content_width = A4[0] - (40 * mm)
+        created_at = datetime.now().strftime("%d.%m.%Y %H:%M")
+        dependent_name = current_base.get("insured_person", "") or "Unbenannter Kunde"
+
+        check_rows = []
+        for item in assessment["checks"]:
+            check_rows.append(
+                (
+                    item["label"],
+                    "Erfüllt" if item["ok"] else "Offen",
+                    "Priorität",
+                    {"critical": "hoch", "warn": "mittel", "info": "Info"}.get(item["priority"], item["priority"]),
+                )
+            )
+            check_rows.append(("Hinweis", item["detail"]))
+
+        story = [
+            self.pdf_paragraph("Datenschutz-Nachweis", styles["title"]),
+            self.pdf_paragraph(f"Interne Prüfung für {dependent_name} | Stand: {created_at}", styles["subtitle"]),
+            self.pdf_paragraph(
+                "Dieses Dokument fasst den in der App dokumentierten Datenschutzstand zusammen. Es ersetzt keine externe Rechtsberatung, macht aber die wichtigsten Prüf- und Nachweispunkte nachvollziehbar.",
+                styles["body"],
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_form_table(
+                "1. Datenschutz-Ampel",
+                [
+                    ("Gesamtstatus", assessment["level"], "Bewertung", assessment["detail"]),
+                    ("Pflegebedürftige Person", dependent_name, "Abrechnungsjahr", current_base.get("year", "")),
+                    ("Versichertennummer", current_base.get("insurance_number", ""), "Krankenkasse", self.current_health_insurance()),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_form_table(
+                "2. Einwilligungen und Information",
+                [
+                    ("Datenschutzhinweise erhalten am", current_base.get("privacy_notice_date", ""), "Unterschrift am", current_base.get("consent_signature_date", "")),
+                    ("Datenverarbeitung", "Ja" if bool_value(current_base.get("consent_data_processing", False)) else "Nein", "Datenweitergabe", "Ja" if bool_value(current_base.get("consent_data_transfer", False)) else "Nein"),
+                    ("PDF-Dokumentation erklärt", "Ja" if bool_value(current_base.get("consent_pdf_documentation", False)) else "Nein", "Bevollmächtigte Person", current_base.get("consent_representative", "")),
+                    ("Interner Prüfvermerk", current_base.get("privacy_review_note", "")),
+                    ("Letzte Prüfung in der App", current_base.get("privacy_review_at", "")),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_form_table(
+                "3. Löschfrist und Speicherorte",
+                [
+                    ("Löschdatum", current_base.get("retention_until", ""), "Hinweis / Zweck", current_base.get("retention_note", "")),
+                    ("Projektdatei", self.current_file or "Noch nicht gespeichert"),
+                    ("Datenordner", str(self.secure_projects_directory())),
+                    ("Ausgabeordner", str(self.secure_output_directory())),
+                ],
+                styles,
+                content_width,
+            ),
+            PageBreak(),
+            self.pdf_paragraph("Datenschutz-Nachweis", styles["title"]),
+            self.pdf_paragraph("Technische und organisatorische Schutzmaßnahmen", styles["subtitle"]),
+            self.build_customer_form_table(
+                "4. Schutzmaßnahmen im Programm",
+                [
+                    ("Geschützte .vhp-Dateien", "Nutzdaten werden per Windows-DPAPI an das aktuelle Windows-Benutzerkonto gebunden."),
+                    ("Integrität und Speichersicherheit", "Projektdateien werden atomar ersetzt und enthalten eine SHA-256-Prüfsumme des verschlüsselten Inhalts."),
+                    ("Zugangsschutz", "Optionaler Startschutz mit PIN; PIN wird nicht im Klartext gespeichert, sondern mit PBKDF2 und Salt gehasht."),
+                    ("Automatische Sperre", f"Aktiv nach {self.security_settings.get('idle_timeout_minutes', 15)} Minuten, sofern PIN-Schutz aktiviert ist."),
+                    ("Datenminimierung Export", "Kundenexport enthält nur den aktuellen Kunden und zugehörige Personen."),
+                    ("Löschkonzept", "Löschfristen werden pro Kunde gespeichert; löschreife Kunden können zentral geprüft werden."),
+                    ("Ausgabeablage", "PDF-Ausgaben liegen nicht im Temp-Ordner, sondern im lokalen App-Ausgabeordner."),
+                    ("Krankenkassen", "Auswahl wurde auf Novitas BKK und vivida bkk reduziert."),
+                ],
+                styles,
+                content_width,
+            ),
+            Spacer(1, 3 * mm),
+            self.build_customer_form_table("5. Prüfpunkte", check_rows, styles, content_width),
+            Spacer(1, 3 * mm),
+            self.build_customer_signature_table(
+                "Interne Freigabe / Prüfung",
+                [("Sachbearbeitung", "Verantwortliche Stelle")],
+                styles,
+                content_width,
+            ),
+        ]
+
+        filename = f"datenschutz_nachweis_{safe_filename_part(dependent_name)}_{datetime.now().strftime('%Y%m%d')}.pdf"
+        pdf_path = self.save_pdf_document(self.pdf_path(filename), story)
+        self.open_pdf_file(pdf_path)
 
     def print_customer_intake_packet(self):
         self.apply_base()
@@ -5900,11 +5928,14 @@ class App(tk.Tk):
             self.build_customer_form_table(
                 "3. Einwilligung und Kenntnisnahme",
                 [
-                    ("[ ]", "Ich habe die Datenschutzhinweise erhalten und verstanden."),
-                    ("[ ]", "Ich willige ein, dass die erforderlichen Daten für Aufnahme, Antragstellung, Abrechnung und Nachweis der Verhinderungspflege verarbeitet werden."),
-                    ("[ ]", "Ich bin damit einverstanden, dass erforderliche Daten an Pflegekasse / Krankenkasse und bevollmächtigte Personen übermittelt werden."),
+                    ("[x]" if current_base.get("privacy_notice_date") else "[ ]", f"Ich habe die Datenschutzhinweise erhalten und verstanden. Datum: {current_base.get('privacy_notice_date', '')}"),
+                    ("[x]" if bool_value(current_base.get("consent_data_processing", False)) else "[ ]", "Ich willige ein, dass die erforderlichen Daten für Aufnahme, Antragstellung, Abrechnung und Nachweis der Verhinderungspflege verarbeitet werden."),
+                    ("[x]" if bool_value(current_base.get("consent_data_transfer", False)) else "[ ]", "Ich bin damit einverstanden, dass erforderliche Daten an Pflegekasse / Krankenkasse und bevollmächtigte Personen übermittelt werden."),
+                    ("[x]" if bool_value(current_base.get("consent_pdf_documentation", False)) else "[ ]", "Ich habe Hinweise zu PDF-Ausgaben, lokaler Ablage und sicherer Aufbewahrung erhalten."),
                     ("[ ]", "Ich weiß, dass ich eine freiwillige Einwilligung jederzeit mit Wirkung für die Zukunft widerrufen kann."),
-                    ("[ ]", "Ich bestätige, dass die angegebenen Daten richtig und vollständig sind."),
+                    ("[ ]", f"Ich bestätige, dass die angegebenen Daten richtig und vollständig sind. Unterschrift am: {current_base.get('consent_signature_date', '')}"),
+                    ("Bevollmächtigte Person", current_base.get("consent_representative", "")),
+                    ("Interner Prüfvermerk", current_base.get("privacy_review_note", "")),
                 ],
                 styles,
                 content_width,
@@ -5932,6 +5963,8 @@ class App(tk.Tk):
 
     def print_month(self):
         self.apply_base()
+        if not self.confirm_privacy_ready("Monatsabrechnung PDF"):
+            return
         month = self.month_var.get()
         current_base = self.current_base()
         month_number = self.month_number(month)
@@ -6136,6 +6169,8 @@ class App(tk.Tk):
 
     def print_quarter_summary(self):
         self.apply_base()
+        if not self.confirm_privacy_ready("Quartalsübersicht PDF"):
+            return
         current_base = self.current_base()
         breakdown = self.quarter_budget_breakdown()
         styles = self.build_pdf_styles()
@@ -6235,6 +6270,8 @@ class App(tk.Tk):
 
     def print_year(self):
         self.apply_base()
+        if not self.confirm_privacy_ready("Jahresansicht PDF"):
+            return
         current_base = self.current_base()
         styles = self.build_pdf_styles()
         rows = [

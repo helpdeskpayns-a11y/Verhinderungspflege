@@ -2,7 +2,7 @@
 
 [Windows-Setup der aktuellen Version herunterladen](https://github.com/helpdeskpayns-a11y/Verhinderungspflege/releases/latest/download/VerhinderungspflegeDesktopSetup.exe)
 
-Für ein Update die App schließen und das Setup ausführen. In der App öffnet **Hilfe → Auf Updates prüfen** den Download, sobald eine neuere Version verfügbar ist.
+Die App sucht beim Start im Hintergrund nach Updates. Wenn eine neue Version verfügbar ist, zeigt sie die Versionshinweise von GitHub an und bietet den Download an. Unter **Hilfe → Auf Updates prüfen** kannst du die Suche auch manuell starten. Für die Installation die App schließen und das heruntergeladene Setup ausführen.
 
 Diese Windows-App wurde aus deiner Excel-Struktur abgeleitet und ist so vorbereitet, dass die Daten direkt bearbeitet werden koennen.
 

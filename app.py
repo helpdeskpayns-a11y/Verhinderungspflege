@@ -16,11 +16,13 @@ import urllib.error
 import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
+from concurrent.futures import Future
 from copy import deepcopy
 from csv import writer
 from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
+from threading import Thread
 from ctypes import wintypes
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -60,6 +62,7 @@ ENTRY_STATUS_HOSPITAL = "Krankenhaus"
 ENTRY_STATUS_CONFLICT = "Konflikt"
 ENTRY_STATUS_OPTIONS = [ENTRY_STATUS_BILLABLE, ENTRY_STATUS_HOSPITAL]
 SUPPORTED_HEALTH_INSURANCES = [
+    "BARMER",
     "Novitas BKK",
     "vivida bkk",
 ]
@@ -103,7 +106,7 @@ GERMAN_MONTH_NAMES = {
     11: "November",
     12: "Dezember",
 }
-APP_VERSION = "2.0.8"
+APP_VERSION = "2.0.9"
 SUPPORT_EMAIL = "helpdesk@payns.info"
 APP_PUBLISHER = "Christian Payns"
 APP_SLUG = "VerhinderungspflegeDesktop"
@@ -111,9 +114,11 @@ PROTECTED_PROJECT_FORMAT = "vhp-dpapi-v1"
 GITHUB_REPOSITORY = "helpdeskpayns-a11y/Verhinderungspflege"
 GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPOSITORY}/releases"
 GITHUB_LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/latest"
+BARMER_APPLICATION_URL = "https://www.barmer.de/unsere-leistungen/pflege/verhinderungspflege-1003716"
 VIVIDA_APPLICATION_PDF_URL = "https://www.vividabkk.de/fileadmin/user_upload/Privatkunden/Service/PDF/Antrag_auf_Verhinderungspflege_2026_bf.pdf"
 NOVITAS_APPLICATION_PDF_URL = "https://www.novitas-bkk.de/_daten/dokumente/online_geschaeftstelle/nov_verhinderungspflege.pdf"
 OFFICIAL_INSURER_HOMEPAGES = {
+    "BARMER": "https://www.barmer.de/",
     "Novitas BKK": "https://www.novitas-bkk.de",
     "vivida bkk": "https://www.vividabkk.de/",
 }
@@ -186,6 +191,14 @@ def build_insurer_registry():
             "source_url": homepage,
         }
 
+    registry["barmer"].update(
+        {
+            "summary": "BARMER-Formulare und interner Antragsentwurf",
+            "detail": "Die BARMER stellt den offiziellen Antrag und die Musterrechnung bereit.",
+            "source_name": "BARMER – Verhinderungspflege",
+            "source_url": BARMER_APPLICATION_URL,
+        }
+    )
     registry["vivida bkk"] = {
         "label": "vivida bkk",
         "mode": "app_special_pdf",
@@ -1064,6 +1077,42 @@ class LockDialog(tk.Toplevel):
         self.destroy()
 
 
+class UpdateDialog(tk.Toplevel):
+    def __init__(self, parent, summary, release_notes):
+        super().__init__(parent)
+        self.title("Update verfügbar")
+        self.result = False
+
+        _, frame = build_dialog_shell(self, "Update verfügbar", summary, wraplength=480)
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(1, weight=1)
+        ttk.Label(frame, text="Änderungen in dieser Version").grid(row=0, column=0, sticky="w")
+        notes = tk.Text(frame, width=64, height=12, wrap="word", font=UI_FONT)
+        scrollbar = ttk.Scrollbar(frame, orient="vertical", command=notes.yview)
+        notes.configure(yscrollcommand=scrollbar.set)
+        notes.grid(row=1, column=0, sticky="nsew", pady=(4, 8))
+        scrollbar.grid(row=1, column=1, sticky="ns", pady=(4, 8))
+        notes.insert("1.0", release_notes)
+        notes.configure(state="disabled")
+        ttk.Label(
+            frame,
+            text="Zur Installation die App schließen und das heruntergeladene Setup ausführen.",
+            wraplength=480,
+        ).grid(row=2, column=0, columnspan=2, sticky="w")
+
+        bar = ttk.Frame(frame, style="Card.TFrame")
+        bar.grid(row=3, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        later = ttk.Button(bar, text="Später", command=self.destroy, style="Soft.TButton")
+        later.pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Update herunterladen", command=self.accept, style="Primary.TButton").pack(side="left")
+        self.bind("<Escape>", lambda _event: self.destroy())
+        prepare_modal_window(self, parent, later, use_grab=True)
+
+    def accept(self):
+        self.result = True
+        self.destroy()
+
+
 class RetentionDialog(Dialog):
     def __init__(self, parent, initial=None):
         super().__init__(
@@ -1558,6 +1607,8 @@ class App(tk.Tk):
         self.data = normalize_data(new_data())
         self.current_file = ""
         self.startup_dialog_shown = False
+        self.update_check = None
+        self.update_check_manual = False
         self.locked = False
         self.last_activity_at = datetime.now()
         self.month_var = tk.StringVar(value="Januar")
@@ -1577,6 +1628,7 @@ class App(tk.Tk):
         self.bind_activity_tracking()
         self.after(1000, self.check_idle_lock)
         self.after(150, self.open_startup_dialog_once)
+        self.after(500, lambda: self.check_for_updates(automatic=True))
 
     def build(self):
         self.columnconfigure(0, weight=1)
@@ -1816,8 +1868,8 @@ class App(tk.Tk):
                 "- PDF-Ausgabe und Windows-Installation\n"
                 "- DSGVO-Basispaket mit geschützten Projektdateien\n"
                 "- Datenschutz-Cockpit, Einwilligungen, Nachweis-PDF, PIN-Schutz und Löschfristen\n"
-                "- Updateprüfung über GitHub Releases\n"
-                "- Krankenkassen-Register für Novitas BKK und vivida bkk\n"
+                "- Automatische Updateprüfung beim Start über GitHub Releases\n"
+                "- Krankenkassen-Register für BARMER, Novitas BKK und vivida bkk\n"
                 "- Erweiterte Spezialanträge für die hinterlegten Krankenkassen"
             ),
             parent=self,
@@ -1854,10 +1906,40 @@ class App(tk.Tk):
             messagebox.showerror(title, f"Der Link konnte nicht geöffnet werden:\n{exc}", parent=self)
             return False
 
-    def check_for_updates(self):
+    def check_for_updates(self, automatic=False):
+        if not automatic:
+            self.update_check_manual = True
+            self.status_var.set("Suche nach Updates …")
+        if self.update_check is not None:
+            return
+
+        result = Future()
+        self.update_check = result
+
+        def fetch():
+            try:
+                result.set_result(self.fetch_latest_release_info())
+            except Exception as exc:
+                result.set_exception(exc)
+
+        Thread(target=fetch, daemon=True).start()
+        self.after(150, self.finish_update_check)
+
+    def finish_update_check(self):
+        if not self.update_check.done() or self.grab_current() is not None:
+            self.after(150, self.finish_update_check)
+            return
+
+        result = self.update_check
+        manual = self.update_check_manual
+        self.update_check = None
+        self.update_check_manual = False
+
         try:
-            release_info = self.fetch_latest_release_info()
+            release_info = result.result()
         except urllib.error.HTTPError as exc:
+            if not manual:
+                return
             details = f"HTTP-Fehler: {exc.code}"
             if exc.code == 404:
                 details += (
@@ -1872,6 +1954,8 @@ class App(tk.Tk):
             self.status_var.set("Updateprüfung fehlgeschlagen")
             return
         except urllib.error.URLError as exc:
+            if not manual:
+                return
             messagebox.showerror(
                 "Updateprüfung",
                 f"Die Updateprüfung konnte nicht durchgeführt werden:\n{exc.reason}",
@@ -1880,6 +1964,8 @@ class App(tk.Tk):
             self.status_var.set("Updateprüfung fehlgeschlagen")
             return
         except Exception as exc:
+            if not manual:
+                return
             messagebox.showerror("Updateprüfung", f"Die Updateprüfung ist fehlgeschlagen:\n{exc}", parent=self)
             self.status_var.set("Updateprüfung fehlgeschlagen")
             return
@@ -1907,11 +1993,17 @@ class App(tk.Tk):
             ]
             if published_text:
                 lines.append(f"Veröffentlicht am: {published_text}")
-            if messagebox.askyesno("Updateprüfung", "\n".join(lines + ["", "Download jetzt öffnen?"]), parent=self):
+            release_notes = (release_info.get("body") or "").strip() or "Auf GitHub sind keine Versionshinweise hinterlegt."
+            dialog = UpdateDialog(self, "\n".join(lines), release_notes)
+            self.wait_window(dialog)
+            if dialog.result:
                 if self.open_web_target(download_url, "Updateprüfung"):
                     self.status_var.set(f"Update {latest_version} geöffnet")
             else:
                 self.status_var.set(f"Update {latest_version} verfügbar")
+            return
+
+        if not manual:
             return
 
         if version_tuple(latest_version) == version_tuple(current_version):
@@ -4018,7 +4110,7 @@ class App(tk.Tk):
             open_official = messagebox.askyesno(
                 "Antrag",
                 (
-                    f"Für {insurer_label} ist die offizielle Kassen-Homepage hinterlegt.\n\n"
+                    f"Für {insurer_label} ist eine offizielle Informationsseite hinterlegt.\n\n"
                     "Ja = offiziellen Kassenweg öffnen\n"
                     "Nein = internen Entwurf in der App ausfüllen"
                 ),
@@ -5772,7 +5864,7 @@ class App(tk.Tk):
                     ("Datenminimierung Export", "Kundenexport enthält nur den aktuellen Kunden und zugehörige Personen."),
                     ("Löschkonzept", "Löschfristen werden pro Kunde gespeichert; löschreife Kunden können zentral geprüft werden."),
                     ("Ausgabeablage", "PDF-Ausgaben liegen nicht im Temp-Ordner, sondern im lokalen App-Ausgabeordner."),
-                    ("Krankenkassen", "Auswahl wurde auf Novitas BKK und vivida bkk reduziert."),
+                    ("Krankenkassen", "Zur Auswahl stehen BARMER, Novitas BKK und vivida bkk."),
                 ],
                 styles,
                 content_width,

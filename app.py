@@ -37,6 +37,8 @@ from reportlab.graphics.shapes import Drawing, String
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Image as PlatypusImage, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+import billing_2027
+from insurer_directory import GKV_DIRECTORY_DATE, OFFICIAL_INSURER_HOMEPAGES
 
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 MONTHS = {
@@ -61,11 +63,7 @@ ENTRY_STATUS_BILLABLE = "Abrechnung"
 ENTRY_STATUS_HOSPITAL = "Krankenhaus"
 ENTRY_STATUS_CONFLICT = "Konflikt"
 ENTRY_STATUS_OPTIONS = [ENTRY_STATUS_BILLABLE, ENTRY_STATUS_HOSPITAL]
-SUPPORTED_HEALTH_INSURANCES = [
-    "BARMER",
-    "Novitas BKK",
-    "vivida bkk",
-]
+SUPPORTED_HEALTH_INSURANCES = sorted(OFFICIAL_INSURER_HOMEPAGES, key=str.casefold)
 THEME_MODES = {"light": "Hell", "dark": "Dunkel", "win11_beta": "Hell"}
 UI_FONT = "{Segoe UI} 10"
 UI_FONT_BOLD = "{Segoe UI} 10 bold"
@@ -81,7 +79,7 @@ CARE_DEPENDENT_FIELDS = [
     ("insurance_number", "Versichertennummer"),
     ("health_insurance", "Krankenkasse"),
     ("birth_date", "Geburtsdatum (TT.MM.JJJJ)"),
-    ("care_level", "Pflegegrad"),
+    ("care_level", "Pflegegrad (Pflichtfeld)"),
     ("street", "Straße"),
     ("house_number", "Hausnummer"),
     ("postal_code", "PLZ"),
@@ -106,7 +104,7 @@ GERMAN_MONTH_NAMES = {
     11: "November",
     12: "Dezember",
 }
-APP_VERSION = "2.0.9"
+APP_VERSION = "2.0.11"
 SUPPORT_EMAIL = "helpdesk@payns.info"
 APP_PUBLISHER = "Christian Payns"
 APP_SLUG = "VerhinderungspflegeDesktop"
@@ -117,11 +115,6 @@ GITHUB_LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/r
 BARMER_APPLICATION_URL = "https://www.barmer.de/unsere-leistungen/pflege/verhinderungspflege-1003716"
 VIVIDA_APPLICATION_PDF_URL = "https://www.vividabkk.de/fileadmin/user_upload/Privatkunden/Service/PDF/Antrag_auf_Verhinderungspflege_2026_bf.pdf"
 NOVITAS_APPLICATION_PDF_URL = "https://www.novitas-bkk.de/_daten/dokumente/online_geschaeftstelle/nov_verhinderungspflege.pdf"
-OFFICIAL_INSURER_HOMEPAGES = {
-    "BARMER": "https://www.barmer.de/",
-    "Novitas BKK": "https://www.novitas-bkk.de",
-    "vivida bkk": "https://www.vividabkk.de/",
-}
 
 
 def num(value):
@@ -786,26 +779,26 @@ class EntryDialog(Dialog):
 
 
 class SettingsDialog(Dialog):
-    def __init__(self, parent, initial=None):
+    def __init__(self, parent, initial=None, automatic_budget=False):
+        rows = [("hourly_wage", "Stundenlohn in EUR")]
+        if not automatic_budget:
+            rows.append(("annual_budget", "Jahresbudget Verhinderungspflege in EUR"))
+        rows.extend([("annual_days_limit", "Maximale Tage pro Kalenderjahr"), ("hourly_limit", "Stunden-Grenze pro Tag")])
         super().__init__(
             parent,
             "Einstellungen",
-            [
-                ("hourly_wage", "Stundenlohn in EUR"),
-                ("annual_budget", "Jahresbudget Verhinderungspflege in EUR"),
-                ("annual_days_limit", "Maximale Tage pro Kalenderjahr"),
-                ("hourly_limit", "Stunden-Grenze pro Tag"),
-            ],
+            rows,
             initial or {},
         )
 
     def save(self):
         self.result = {
             "hourly_wage": num(self.vars["hourly_wage"].get()),
-            "annual_budget": num(self.vars["annual_budget"].get()),
             "annual_days_limit": num(self.vars["annual_days_limit"].get()),
             "hourly_limit": num(self.vars["hourly_limit"].get()),
         }
+        if "annual_budget" in self.vars:
+            self.result["annual_budget"] = num(self.vars["annual_budget"].get())
         self.destroy()
 
 
@@ -828,17 +821,19 @@ class CareDependentDialog(tk.Toplevel):
             row, column_offset = dialog_grid_position(index)
             ttk.Label(frame, text=label).grid(row=row, column=column_offset, sticky="w", padx=(0, 8), pady=4)
             value = initial.get(key, "")
-            if key == "health_insurance" and value not in SUPPORTED_HEALTH_INSURANCES:
-                value = ""
+            if key == "care_level":
+                value = str(billing_2027.care_grade(value) or "")
             self.vars[key] = tk.StringVar(value=value)
             if key == "health_insurance":
                 widget = ttk.Combobox(
                     frame,
                     textvariable=self.vars[key],
                     values=SUPPORTED_HEALTH_INSURANCES,
-                    state="readonly",
+                    state="normal",
                     width=34,
                 )
+            elif key == "care_level":
+                widget = ttk.Combobox(frame, textvariable=self.vars[key], values=("1", "2", "3", "4", "5"), state="readonly", width=12)
             else:
                 widget = ttk.Entry(frame, textvariable=self.vars[key], width=36)
             widget.grid(row=row, column=column_offset + 1, sticky="ew", pady=4, padx=(0, 12 if column_offset == 0 else 0))
@@ -903,6 +898,9 @@ class CareDependentDialog(tk.Toplevel):
                 self.vars[key].set(value)
 
     def save(self):
+        if billing_2027.care_grade(self.vars["care_level"].get()) is None:
+            messagebox.showwarning("Pflegegrad fehlt", "Bitte wähle den Pflegegrad der pflegebedürftigen Person aus.", parent=self)
+            return
         birth_date = self.vars["birth_date"].get().strip()
         if birth_date:
             try:
@@ -1598,6 +1596,78 @@ class CustomerSelectionDialog(tk.Toplevel):
         self.destroy()
 
 
+def build_budget_preview_2027(window, grade="", project_cost=None, demo=False):
+    window.title(f"Verhinderungspflege Desktop {APP_VERSION} | Budgetvorschau 2027")
+    _, form = build_dialog_shell(
+        window, "Budgetvorschau 2027 für Verhinderungspflege",
+        "Beispiel mit fiktiven Daten. " if demo else "Berechnung für das gesamte Leistungsjahr. ",
+    )
+    form.columnconfigure(1, weight=1)
+    grade_var = tk.StringVar(window, value="3" if demo else grade)
+    ttk.Label(form, text="Pflegegrad").grid(row=0, column=0, sticky="w", pady=5)
+    ttk.Combobox(form, textvariable=grade_var, values=("1", "2", "3", "4", "5"), state="readonly", width=12).grid(row=0, column=1, sticky="ew")
+
+    fields = (
+        ("Bereits verbraucht für Kurzzeitpflege und Akutversorgung (€)", "2000"),
+        ("Kosten für sonstige oder erwerbsmäßige Ersatzpflege (€)", "0"),
+        ("Vergütung für nahe Angehörige oder Haushaltsmitglieder (€)", "1300"),
+        ("Deren nachgewiesene Zusatzkosten (€)", "100"),
+    )
+    inputs = []
+    for row, (label, sample) in enumerate(fields, 1):
+        ttk.Label(form, text=label, wraplength=430).grid(row=row, column=0, sticky="w", padx=(0, 14), pady=5)
+        value = tk.StringVar(window, value=sample if demo else "")
+        ttk.Entry(form, textvariable=value, width=14).grid(row=row, column=1, sticky="ew")
+        inputs.append(value)
+
+    def euro(cents):
+        return f"{cents / 100:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".") + " €"
+
+    hint = "Bei nicht erwerbsmäßiger Ersatzpflege durch nahe Angehörige (bis zum 2. Grad verwandt oder verschwägert) oder Haushaltsmitglieder gilt die Sondergrenze. Zusatzkosten wie Fahrten und Verdienstausfall bitte getrennt erfassen."
+    if project_cost is not None:
+        hint += f" Erfasste Einsatzkosten im geöffneten Fall: {euro(project_cost)}. Bitte ordne sie den passenden Feldern zu."
+    ttk.Label(form, text=hint, wraplength=570, justify="left").grid(row=5, columnspan=2, sticky="w", pady=(8, 4))
+    result = tk.StringVar(window)
+
+    def calculate(*_args):
+        result.set("")
+        grade_number = billing_2027.care_grade(grade_var.get())
+        if grade_number is None:
+            result.set("Pflegegrad auswählen, damit der Höchstbetrag angezeigt wird.")
+            return
+        ceiling = f"Höchstbetrag für Pflegegrad {grade_number}: {euro(billing_2027.CARE_LIMITS[grade_number])}"
+        if grade_number == 1:
+            result.set(f"{ceiling}\nVerhinderungspflege setzt mindestens Pflegegrad 2 voraus.")
+            return
+        if not inputs[0].get().strip():
+            result.set(f"{ceiling}\nFür das Restbudget den Verbrauch angeben. Falls nichts verbraucht wurde, 0 eintragen.")
+            return
+        try:
+            amounts = [billing_2027.parse_euros(value.get()) for value in inputs]
+        except ValueError as error:
+            result.set(str(error))
+            return
+        available, eligible, remaining = billing_2027.estimate(grade_number, *amounts)
+        result.set(
+            f"{ceiling}\n"
+            f"Regelgrenze für die Vergütung naher Angehöriger: {euro(billing_2027.FAMILY_COMPENSATION_LIMITS[grade_number])}\n"
+            f"Für Verhinderungspflege verfügbar: {euro(available)}\n"
+            f"Voraussichtlich erstattungsfähig: {euro(eligible)}\n"
+            f"Voraussichtliches Restbudget: {euro(remaining)}"
+        )
+
+    ttk.Label(form, textvariable=result, justify="left", style="DialogTitle.TLabel", wraplength=580).grid(row=6, columnspan=2, sticky="w", pady=8)
+    ttk.Label(
+        form,
+        text=f"Beschlussstand 18.12.2026. Verkündung zu bestätigen. Einreichungsfrist laut Beschluss: {billing_2027.CLAIM_DEADLINE}. Die Vorschau berechnet Geldbeträge. Bezugsdauer und Pflegegradwechsel prüft sie nicht.",
+        wraplength=570, justify="left",
+    ).grid(row=7, columnspan=2, sticky="w")
+    ttk.Button(form, text="Schließen", command=window.destroy).grid(row=8, column=1, sticky="e", pady=(12, 0))
+    for value in (grade_var, *inputs):
+        value.trace_add("write", calculate)
+    calculate()
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -1742,6 +1812,8 @@ class App(tk.Tk):
                 "Ausgabe",
                 [
                     ("Monatsabrechnung PDF", self.print_month),
+                    ("Quartalsabrechnung PDF", self.print_quarter_claim),
+                    ("Budgetvorschau 2027", self.open_budget_preview_2027),
                     ("Antrag ausfüllen", self.open_application_form),
                     ("Kundenaufnahme & Datenschutz PDF", self.print_customer_intake_packet),
                     ("Quartalsübersicht PDF", self.print_quarter_summary),
@@ -1796,6 +1868,23 @@ class App(tk.Tk):
     def show_main_tab(self, tab):
         if hasattr(self, "main_tabs"):
             self.main_tabs.select(tab)
+
+    def open_budget_preview_2027(self):
+        self.apply_base()
+        base = self.current_base()
+        grade = ""
+        project_cost = None
+        if base.get("year") == 2027:
+            grade = str(self.current_care_grade() or "")
+            project_cost = sum(
+                billing_2027.parse_euros(f"{self.entry_total_cost(entry):.2f}")
+                for entries in self.current_months().values() for entry in entries
+                if (day := self.parse_entry_date(entry.get("date"))) and day.year == 2027
+            )
+        dialog = tk.Toplevel(self)
+        dialog.transient(self)
+        build_budget_preview_2027(dialog, grade, project_cost)
+        dialog.grab_set()
 
     def open_support_email(self):
         self.open_web_target(f"mailto:{SUPPORT_EMAIL}", "Support")
@@ -1869,7 +1958,7 @@ class App(tk.Tk):
                 "- DSGVO-Basispaket mit geschützten Projektdateien\n"
                 "- Datenschutz-Cockpit, Einwilligungen, Nachweis-PDF, PIN-Schutz und Löschfristen\n"
                 "- Automatische Updateprüfung beim Start über GitHub Releases\n"
-                "- Krankenkassen-Register für BARMER, Novitas BKK und vivida bkk\n"
+                f"- {len(SUPPORTED_HEALTH_INSURANCES)} gesetzliche Krankenkassen, Stand {GKV_DIRECTORY_DATE}\n"
                 "- Erweiterte Spezialanträge für die hinterlegten Krankenkassen"
             ),
             parent=self,
@@ -2513,6 +2602,24 @@ class App(tk.Tk):
 
     def current_base(self):
         return self.current_customer_record()["base"]
+
+    def current_care_grade(self):
+        base = self.current_base()
+        record = self.lookup_care_dependent_record(base.get("insured_person"), base.get("insurance_number"))
+        return billing_2027.care_grade(record.get("care_level"))
+
+    def billing_annual_limit(self):
+        base = self.current_base()
+        if base.get("year") == 2027:
+            grade = self.current_care_grade()
+            return billing_2027.CARE_LIMITS[grade] / 100 if grade else None
+        return max(0.0, num(base.get("annual_budget", 3539.0)))
+
+    def require_billing_care_grade(self):
+        if self.current_care_grade() is not None:
+            return True
+        messagebox.showwarning("Pflegegrad fehlt", "Bitte hinterlege zuerst den Pflegegrad der pflegebedürftigen Person unter Personen.", parent=self)
+        return False
 
     def current_months(self):
         return self.current_customer_record()["months"]
@@ -4087,6 +4194,8 @@ class App(tk.Tk):
         return defaults
 
     def open_application_form(self):
+        if not self.require_billing_care_grade():
+            return
         insurer_label = self.current_health_insurance()
         if not insurer_label:
             messagebox.showinfo("Antrag", "Bitte zuerst bei der pflegebedürftigen Person eine Krankenkasse auswählen.", parent=self)
@@ -4239,7 +4348,7 @@ class App(tk.Tk):
         return self.entry_total_hours(normalized_entry) * num(self.current_base().get("hourly_wage", 0))
 
     def monthly_budget_limit(self):
-        return num(self.current_base().get("annual_budget", 3539.0)) / 12
+        return (self.billing_annual_limit() or 0) / 12
 
     def monthly_days_limit(self):
         return num(self.current_base().get("annual_days_limit", 56.0)) / 12
@@ -4249,7 +4358,7 @@ class App(tk.Tk):
         return limit if limit else 8.0
 
     def quarter_budget_breakdown(self):
-        annual_budget = max(num(self.current_base().get("annual_budget", 3539.0)), 0.0)
+        annual_budget = self.billing_annual_limit() or 0.0
         quarter_map = {
             "Q1": ["Januar", "Februar", "März"],
             "Q2": ["April", "Mai", "Juni"],
@@ -4282,6 +4391,8 @@ class App(tk.Tk):
     def budget_alert_config(self, breakdown):
         spent_percent = breakdown.get("spent_percent", 0.0)
         p = self.theme_palette_values or self.theme_palette("light")
+        if self.billing_annual_limit() is None:
+            return {"text": "Pflegegrad fehlt", "detail": "Bitte Pflegegrad der abrechnenden Person ergänzen.", "bg": p["warning_bg"], "fg": p["signal_fg"]}
         if breakdown.get("over_budget", 0.0) > 0:
             return {
                 "text": "Budget überschritten",
@@ -4341,7 +4452,7 @@ class App(tk.Tk):
             ("Grund der Abwesenheit", bool(current_base.get("reason", "").strip())),
             ("Beziehung zum Versicherten", bool(current_base.get("relationship", "").strip())),
             ("Wohnort", bool(current_base.get("residence", "").strip())),
-            ("Pflegegrad", bool(dependent.get("care_level", "").strip())),
+            ("Pflegegrad", billing_2027.care_grade(dependent.get("care_level")) is not None),
             ("Geburtsdatum", bool(dependent.get("birth_date", "").strip())),
             ("Straße der pflegebedürftigen Person", bool(dependent.get("street", "").strip())),
             ("PLZ der pflegebedürftigen Person", bool(dependent.get("postal_code", "").strip())),
@@ -4621,6 +4732,8 @@ class App(tk.Tk):
             )
         self.update_base_dropdowns()
         self.update_rep_signature_status()
+        self.update_hourly_wage_label()
+        self.refresh_summary()
 
     def open_selected_customer(self):
         i = self.selected_index(self.dep_tree)
@@ -5090,7 +5203,8 @@ class App(tk.Tk):
     def update_hourly_wage_label(self):
         current_base = self.current_base()
         hourly_wage = current_base.get("hourly_wage", 0)
-        annual_budget = current_base.get("annual_budget", 3539.0)
+        billing_limit = self.billing_annual_limit()
+        annual_budget = billing_limit or 0.0
         annual_days_limit = current_base.get("annual_days_limit", 56.0)
         hourly_limit = current_base.get("hourly_limit", 8.0)
 
@@ -5100,7 +5214,14 @@ class App(tk.Tk):
         monthly_days_from_budget = monthly_hours / hourly_limit if hourly_limit else 0
 
         self.hourly_wage_label.configure(text=f"Stundenlohn: {self.fmt(hourly_wage)} EUR")
-        self.annual_budget_label.configure(text=f"Jahresbudget Verhinderungspflege: {self.fmt(annual_budget)} EUR")
+        budget_label = f"Jahresbudget Verhinderungspflege: {self.money_fmt(annual_budget)}"
+        if current_base.get("year") == 2027:
+            grade = self.current_care_grade()
+            budget_label = (
+                f"Jahreshöchstbetrag 2027 laut Beschluss · Pflegegrad {grade}: {self.money_fmt(billing_limit)}"
+                if grade else "Jahreshöchstbetrag 2027: Bitte Pflegegrad hinterlegen."
+            )
+        self.annual_budget_label.configure(text=budget_label)
         self.limits_label.configure(
             text=f"Zeitliche Grenzen: {self.fmt(annual_days_limit)} Tage pro Kalenderjahr, {self.fmt(hourly_limit)} Stunden pro Tag für stundenweise Pflege"
         )
@@ -5112,6 +5233,8 @@ class App(tk.Tk):
                 f"{self.fmt(monthly_days_from_budget)} Tage pro Monat nach Budget"
             )
         )
+        if current_base.get("year") == 2027:
+            self.monthly_breakdown_label.configure(text="Jahresbetrag. Bereits genutzte Kurzzeitpflege und Akutversorgung bitte in der Budgetvorschau berücksichtigen.")
         self.update_insurer_status_label()
         self.update_quarter_budget_chart()
 
@@ -5199,15 +5322,16 @@ class App(tk.Tk):
                 "annual_days_limit": self.fmt(current_base.get("annual_days_limit", 56.0)),
                 "hourly_limit": self.fmt(current_base.get("hourly_limit", 8.0)),
             },
+            automatic_budget=current_base.get("year") == 2027,
         )
         self.wait_window(dialog)
         if dialog.result:
             wage = dialog.result["hourly_wage"]
-            budget = dialog.result["annual_budget"] or 3539.0
             days_limit = dialog.result["annual_days_limit"] or 56.0
             hourly_limit = dialog.result["hourly_limit"] or 8.0
             current_base["hourly_wage"] = wage
-            current_base["annual_budget"] = budget
+            if "annual_budget" in dialog.result:
+                current_base["annual_budget"] = dialog.result["annual_budget"] or 3539.0
             current_base["annual_days_limit"] = days_limit
             current_base["hourly_limit"] = hourly_limit
             self.sync_root_snapshots()
@@ -5864,7 +5988,7 @@ class App(tk.Tk):
                     ("Datenminimierung Export", "Kundenexport enthält nur den aktuellen Kunden und zugehörige Personen."),
                     ("Löschkonzept", "Löschfristen werden pro Kunde gespeichert; löschreife Kunden können zentral geprüft werden."),
                     ("Ausgabeablage", "PDF-Ausgaben liegen nicht im Temp-Ordner, sondern im lokalen App-Ausgabeordner."),
-                    ("Krankenkassen", "Zur Auswahl stehen BARMER, Novitas BKK und vivida bkk."),
+                    ("Krankenkassen", f"{len(SUPPORTED_HEALTH_INSURANCES)} gesetzliche Krankenkassen nach der GKV-Liste vom {GKV_DIRECTORY_DATE}. Weitere Versicherer können eingetragen werden."),
                 ],
                 styles,
                 content_width,
@@ -6055,7 +6179,7 @@ class App(tk.Tk):
 
     def print_month(self):
         self.apply_base()
-        if not self.confirm_privacy_ready("Monatsabrechnung PDF"):
+        if not self.require_billing_care_grade() or not self.confirm_privacy_ready("Monatsabrechnung PDF"):
             return
         month = self.month_var.get()
         current_base = self.current_base()
@@ -6259,6 +6383,88 @@ class App(tk.Tk):
         pdf_path = self.save_pdf_document(self.pdf_path(filename), story)
         self.open_pdf_file(pdf_path)
 
+    def print_quarter_claim(self):
+        self.apply_base()
+        if not self.require_billing_care_grade():
+            return
+        day = self.month_number(self.month_var.get())
+        dialog = tk.Toplevel(self)
+        dialog.title("Quartalsabrechnung PDF")
+        dialog.transient(self)
+        _, body = build_dialog_shell(dialog, "Quartalsabrechnung PDF", "Wähle das Quartal, dessen Einsätze du abrechnen möchtest.")
+        quarter = tk.IntVar(dialog, value=(day - 1) // 3 + 1)
+        for number in range(1, 5):
+            months = billing_2027.quarter_months(number)
+            ttk.Radiobutton(body, text=f"{number}. Quartal · {GERMAN_MONTH_NAMES[months.start]} bis {GERMAN_MONTH_NAMES[months.stop - 1]}", variable=quarter, value=number).pack(anchor="w", pady=3)
+
+        def create_pdf():
+            chosen = quarter.get()
+            dialog.destroy()
+            if self.confirm_privacy_ready("Quartalsabrechnung PDF"):
+                self.export_quarter_claim(chosen)
+
+        ttk.Button(body, text="PDF erstellen", command=create_pdf).pack(anchor="e", pady=(12, 0))
+        dialog.grab_set()
+
+    def export_quarter_claim(self, quarter):
+        base = self.current_base()
+        year = int(base["year"])
+        months = billing_2027.quarter_months(quarter)
+        entries = []
+        for group in self.current_months().values():
+            for entry in group:
+                date = self.parse_entry_date(entry.get("date"))
+                if date and date.year == year and date.month in months and self.entry_status(entry) == ENTRY_STATUS_BILLABLE:
+                    entries.append((date, self.entry_total_hours(entry), self.entry_total_cost(entry)))
+        if not entries:
+            messagebox.showinfo("Quartalsabrechnung PDF", "In diesem Quartal sind keine abrechenbaren Einsätze erfasst.", parent=self)
+            return
+
+        styles = self.build_pdf_styles()
+        rows = [[self.pdf_paragraph(label, styles["cell_bold"]) for label in ("Einsatzdatum", "Stunden", "Erfasste Kosten")]]
+        for date, hours, cost in sorted(entries):
+            rows.append([date.strftime("%d.%m.%Y"), self.fmt(hours), self.money_fmt(cost)])
+        rows.append(["Summe", self.fmt(sum(row[1] for row in entries)), self.money_fmt(sum(row[2] for row in entries))])
+        width = A4[0] - 40 * mm
+        table = Table(rows, colWidths=[width * 0.4, width * 0.25, width * 0.35], repeatRows=1)
+        table.setStyle(TableStyle([
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#a4a4a4")),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eaf3ff")),
+            ("ALIGN", (1, 1), (-1, -1), "RIGHT"),
+            ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ]))
+        date_from = datetime(year, months.start, 1)
+        last_month = months.stop - 1
+        date_to = datetime(year, last_month, calendar.monthrange(year, last_month)[1])
+        story = [
+            self.pdf_paragraph(f"Verhinderungspflege · Quartalsabrechnung {quarter}/{year}", styles["title"]),
+            self.pdf_paragraph(f"Leistungszeitraum {date_from:%d.%m.%Y} bis {date_to:%d.%m.%Y}", styles["subtitle"]),
+        ]
+        for label, value in (
+            ("Pflegebedürftige Person", base.get("insured_person")),
+            ("Versichertennummer", base.get("insurance_number")),
+            ("Krankenkasse", self.current_health_insurance()),
+            ("Reguläre Pflegeperson", base.get("care_person")),
+            ("Ersatzpflegeperson", base.get("replacement_person")),
+            ("Grund der Verhinderung", base.get("reason")),
+        ):
+            if value:
+                story.append(self.pdf_paragraph(f"{label}: {value}", styles["meta"]))
+        story.extend([Spacer(1, 4 * mm), table, Spacer(1, 5 * mm)])
+        note = "Die Tabelle enthält die erfassten Kosten. Bitte Antrag und Kostennachweise bei der Pflegekasse einreichen. Bereits monatlich eingereichte Einsätze nicht erneut abrechnen."
+        if year in (2026, 2027):
+            note += " Einreichungsfrist: 31.12.2027." if year == 2026 else f" Einreichungsfrist laut Beschluss: {billing_2027.CLAIM_DEADLINE}. Die Höchstbeträge gelten für das gesamte Leistungsjahr."
+        story.append(self.pdf_paragraph(note, styles["meta"]))
+        story.extend([
+            Spacer(1, 10 * mm),
+            self.pdf_paragraph("Datum und Unterschrift der pflegebedürftigen Person oder ihrer Vertretung", styles["meta"]),
+        ])
+        name = safe_filename_part(base.get("insured_person", ""))
+        filename = f"verhinderungspflege_abrechnung_Q{quarter}_{year}_{name}.pdf"
+        self.open_pdf_file(self.save_pdf_document(self.pdf_path(filename), story))
+
     def print_quarter_summary(self):
         self.apply_base()
         if not self.confirm_privacy_ready("Quartalsübersicht PDF"):
@@ -6436,5 +6642,10 @@ class App(tk.Tk):
 
 
 if __name__ == "__main__":
-    App().mainloop()
+    if sys.argv[1:] == ["--beispiel-2027"]:
+        demo_window = tk.Tk()
+        build_budget_preview_2027(demo_window, demo=True)
+        demo_window.mainloop()
+    else:
+        App().mainloop()
 

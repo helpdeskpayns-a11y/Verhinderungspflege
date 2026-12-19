@@ -1,0 +1,53 @@
+name: Windows installer
+
+on:
+  push:
+    branches:
+      - codex/desktop-abrechnung-2027
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Build the desktop application
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller==6.19.0 pillow reportlab
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m PyInstaller --noconfirm VerhinderungspflegeDesktop.spec
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build the Windows installer
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          $package = (Resolve-Path 'dist/VerhinderungspflegeDesktop').Path
+          & $compiler "/DMyAppSourceDir=$package" installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Verify upgrade from version 2.0.9
+        shell: pwsh
+        run: |
+          $oldSetup = Join-Path $env:RUNNER_TEMP 'Verhinderungspflege-2.0.9.exe'
+          $upgradeDir = Join-Path $env:RUNNER_TEMP 'Verhinderungspflege-upgrade'
+          Invoke-WebRequest 'https://github.com/helpdeskpayns-a11y/Verhinderungspflege/releases/download/v2.0.9/VerhinderungspflegeDesktopSetup.exe' -OutFile $oldSetup
+          $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ('/DIR="' + $upgradeDir + '"'))
+          $previous = Start-Process -FilePath $oldSetup -ArgumentList $options -Wait -PassThru
+          if ($previous.ExitCode) { throw "Previous setup exited with $($previous.ExitCode)" }
+          $app = Join-Path $upgradeDir 'VerhinderungspflegeDesktop.exe'
+          if ((Get-Item $app).VersionInfo.ProductVersion -ne '2.0.9') { throw 'Incorrect baseline version' }
+          $setup = (Resolve-Path 'installer_output/VerhinderungspflegeDesktopSetup.exe').Path
+          $update = Start-Process -FilePath $setup -ArgumentList $options -Wait -PassThru
+          if ($update.ExitCode) { throw "Update setup exited with $($update.ExitCode)" }
+          if ((Get-Item $app).VersionInfo.ProductVersion -ne '2.0.11') { throw 'Incorrect installed version' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: installer_output/VerhinderungspflegeDesktopSetup.exe
+          if-no-files-found: error

@@ -1,6 +1,6 @@
 #define MyAppName "Verhinderungspflege Desktop"
-#define MyAppVersion "2.0.11"
-#define MyAppVersionInfo "2.0.11.0"
+#define MyAppVersion "2.0.12"
+#define MyAppVersionInfo "2.0.12.0"
 #define MyAppPublisher "Christian Payns"
 #define MyAppExeName "VerhinderungspflegeDesktop.exe"
 #ifndef MyAppSourceDir

@@ -38,6 +38,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Image as PlatypusImage, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 import billing_2027
+from diagnostics import Diagnostics
+from project_storage import ProjectChangedError, UNCHECKED, project_revision, replace_project
 from insurer_directory import GKV_DIRECTORY_DATE, OFFICIAL_INSURER_HOMEPAGES
 
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -104,7 +106,7 @@ GERMAN_MONTH_NAMES = {
     11: "November",
     12: "Dezember",
 }
-APP_VERSION = "2.0.11"
+APP_VERSION = "2.0.12"
 SUPPORT_EMAIL = "helpdesk@payns.info"
 APP_PUBLISHER = "Christian Payns"
 APP_SLUG = "VerhinderungspflegeDesktop"
@@ -1676,12 +1678,15 @@ class App(tk.Tk):
         self.icon_image = None
         self.data = normalize_data(new_data())
         self.current_file = ""
+        self.current_file_revision = None
+        self.diagnostics = Diagnostics(self.app_root_directory() / "Protokolle", APP_VERSION)
         self.startup_dialog_shown = False
         self.update_check = None
         self.update_check_manual = False
         self.locked = False
         self.last_activity_at = datetime.now()
         self.month_var = tk.StringVar(value="Januar")
+        self.quarter_var = tk.IntVar(value=1)
         self.status_var = tk.StringVar(value="Bereit")
         self.application_approved_var = tk.BooleanVar(value=False)
         self.base_vars = {k: tk.StringVar() for k in self.data["base"]}
@@ -1699,6 +1704,11 @@ class App(tk.Tk):
         self.after(1000, self.check_idle_lock)
         self.after(150, self.open_startup_dialog_once)
         self.after(500, lambda: self.check_for_updates(automatic=True))
+
+    def report_callback_exception(self, exception_type, error, trace):
+        self.diagnostics.report("Benutzeroberfläche", error, trace)
+        self.status_var.set("Ein Programmfehler wurde protokolliert.")
+        messagebox.showerror("Programmfehler", "Die Aktion ist fehlgeschlagen. Ein technischer Bericht wurde protokolliert.", parent=self)
 
     def build(self):
         self.columnconfigure(0, weight=1)
@@ -1766,16 +1776,19 @@ class App(tk.Tk):
         self.tab_base = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
         self.tab_people = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
         self.tab_months = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
+        self.tab_quarters = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
         self.tab_summary = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
         self.tab_kpi = ttk.Frame(self.main_tabs, style="App.TFrame", padding=12)
         self.main_tabs.add(self.tab_base, text="Stammdaten")
         self.main_tabs.add(self.tab_people, text="Personen")
         self.main_tabs.add(self.tab_months, text="Monate")
+        self.main_tabs.add(self.tab_quarters, text="Quartalsabrechnungen")
         self.main_tabs.add(self.tab_summary, text="Jahresübersicht")
         self.main_tabs.add(self.tab_kpi, text="KPI-Dashboard")
         self.build_base_tab()
         self.build_people_tab()
         self.build_month_tab()
+        self.build_quarter_tab()
         self.build_summary_tab()
         self.build_kpi_tab()
 
@@ -1852,6 +1865,7 @@ class App(tk.Tk):
                     ("Dokumentation", self.open_documentation),
                     (f"Support: {SUPPORT_EMAIL}", self.open_support_email),
                     ("Druckhinweise", self.show_print_help),
+                    ("Programmprotokolle öffnen", self.open_log_directory),
                     ("Auf Updates prüfen", self.check_for_updates),
                     ("Versionsinfo", self.show_version_info),
                 ],
@@ -1888,6 +1902,10 @@ class App(tk.Tk):
 
     def open_support_email(self):
         self.open_web_target(f"mailto:{SUPPORT_EMAIL}", "Support")
+
+    def open_log_directory(self):
+        self.diagnostics.directory.mkdir(parents=True, exist_ok=True)
+        os.startfile(self.diagnostics.directory)
 
     def open_documentation(self):
         readme_path = Path(__file__).resolve().parent / "README.md"
@@ -2530,6 +2548,43 @@ class App(tk.Tk):
             self.month_tree.column(col, width=width, anchor="center")
         self.month_tree.grid(row=0, column=0, sticky="nsew")
 
+    def build_quarter_tab(self):
+        tab = self.tab_quarters
+        tab.columnconfigure(0, weight=1)
+        tab.rowconfigure(1, weight=1)
+        header = ttk.Frame(tab, style="Card.TFrame", padding=16)
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        header.columnconfigure(2, weight=1)
+        ttk.Label(header, text="Quartalsabrechnungen", style="PageTitle.TLabel").grid(row=0, column=0, columnspan=3, sticky="w")
+        ttk.Label(header, text="Quartal").grid(row=1, column=0, sticky="w", pady=(8, 0))
+        selector = ttk.Combobox(header, textvariable=self.quarter_var, values=(1, 2, 3, 4), state="readonly", width=6)
+        selector.grid(row=1, column=1, sticky="w", padx=8, pady=(8, 0))
+        selector.bind("<<ComboboxSelected>>", lambda _event: self.refresh_quarter())
+        self.quarter_period_label = ttk.Label(header)
+        self.quarter_period_label.grid(row=1, column=2, sticky="w", pady=(8, 0))
+        ttk.Button(header, text="Quartalsabrechnung als PDF", command=self.export_selected_quarter, style="Primary.TButton").grid(row=1, column=3, sticky="e", pady=(8, 0))
+        self.quarter_tree = ttk.Treeview(tab, columns=("date", "hours", "cost"), show="headings", style="App.Treeview")
+        for column, title in (("date", "Einsatzdatum"), ("hours", "Stunden"), ("cost", "Erfasste Kosten")):
+            self.quarter_tree.heading(column, text=title)
+            self.quarter_tree.column(column, width=145, anchor="center")
+        self.quarter_tree.grid(row=1, column=0, sticky="nsew")
+        scrollbar = ttk.Scrollbar(tab, orient="vertical", command=self.quarter_tree.yview)
+        scrollbar.grid(row=1, column=1, sticky="ns")
+        self.quarter_tree.configure(yscrollcommand=scrollbar.set)
+        self.quarter_total_label = ttk.Label(tab)
+        self.quarter_total_label.grid(row=2, column=0, sticky="w", pady=(8, 0))
+
+    def refresh_quarter(self):
+        quarter = self.quarter_var.get()
+        months = billing_2027.quarter_months(quarter)
+        year = self.current_base()["year"]
+        self.quarter_period_label.configure(text=f"{GERMAN_MONTH_NAMES[months.start]} bis {GERMAN_MONTH_NAMES[months.stop - 1]} {year}")
+        self.quarter_tree.delete(*self.quarter_tree.get_children())
+        rows = self.quarter_claim_entries(quarter)
+        for date, hours, cost in rows:
+            self.quarter_tree.insert("", "end", values=(date.strftime("%d.%m.%Y"), self.fmt(hours), self.money_fmt(cost)))
+        self.quarter_total_label.configure(text=f"{len(rows)} Einsätze · {self.fmt(sum(row[1] for row in rows))} Stunden · {self.money_fmt(sum(row[2] for row in rows))}")
+
     def build_summary_tab(self):
         self.tab_summary.columnconfigure(0, weight=1)
         self.tab_summary.rowconfigure(1, weight=1)
@@ -2778,8 +2833,7 @@ class App(tk.Tk):
         raise ValueError("Die Projektdatei ist nicht im erwarteten geschützten Format gespeichert.")
 
     def write_project_file(self, path, data):
-        target = Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
+        target = Path(path).resolve()
         if not self.project_file_is_protected(target):
             raise ValueError("Es können nur geschützte Projektdateien im Format .vhp gespeichert werden.")
         payload = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
@@ -2794,17 +2848,12 @@ class App(tk.Tk):
             "payload_sha256": hashlib.sha256(encrypted).hexdigest(),
             "payload": base64.b64encode(encrypted).decode("ascii"),
         }
-        temp_target = target.with_name(f"{target.name}.tmp")
-        try:
-            with open(temp_target, "w", encoding="utf-8") as f:
-                json.dump(wrapper, f, ensure_ascii=False, indent=2)
-            os.replace(temp_target, target)
-        finally:
-            try:
-                if temp_target.exists():
-                    temp_target.unlink()
-            except OSError:
-                pass
+        active = bool(self.current_file) and target == Path(self.current_file).resolve()
+        expected = self.current_file_revision if active else UNCHECKED
+        revision = replace_project(target, json.dumps(wrapper, ensure_ascii=False, indent=2).encode("utf-8"), expected)
+        if active:
+            self.current_file_revision = revision
+        return revision
 
     def data_protection_export(self):
         self.apply_base()
@@ -3326,8 +3375,13 @@ class App(tk.Tk):
             return True
 
     def load_json_path(self, path, prompt_customer=False, selected_customer_id=None):
-        self.load(self.read_project_file(path), prompt_customer=prompt_customer)
-        self.current_file = str(path)
+        revision = project_revision(path)
+        data = self.read_project_file(path)
+        if project_revision(path) != revision:
+            raise ProjectChangedError("Die Projektdatei wurde beim Öffnen geändert. Bitte erneut öffnen.")
+        self.load(data, prompt_customer=prompt_customer)
+        self.current_file = str(Path(path).resolve())
+        self.current_file_revision = revision
         if selected_customer_id and selected_customer_id in self.data.get("customers", {}):
             self.switch_customer(selected_customer_id)
         protection = self.project_file_type_label(path)
@@ -3866,6 +3920,7 @@ class App(tk.Tk):
             )
             return
 
+        previous_months = deepcopy(self.current_months())
         inserted = 0
         duplicates = 0
         conflicts = []
@@ -3889,9 +3944,8 @@ class App(tk.Tk):
                     conflicts.append(date_text)
             current_date += timedelta(days=1)
 
-        if inserted:
-            self.sync_root_snapshots()
-            self.refresh_month()
+        if inserted and not self.persist_month_changes(previous_months):
+            return
         message = f"Krankenhauszeitraum verarbeitet: {inserted} Tag(e) gesperrt."
         if duplicates:
             message += f" {duplicates} Tag(e) waren bereits als Krankenhaus hinterlegt."
@@ -4805,6 +4859,7 @@ class App(tk.Tk):
         self.summary_tree.insert("", "end", values=("Gesamt", self.fmt(grand["hours"]), self.fmt(grand["cost"]), self.fmt((monthly_budget * 12) - grand["cost"]), self.fmt(num(self.current_base().get("annual_days_limit", 56.0)) - (grand["hours"] / daily_hour_limit if daily_hour_limit else 0.0))), tags=("sum",))
         self.summary_tree.tag_configure("sum", background="#eaf3ff")
         self.update_quarter_budget_chart()
+        self.refresh_quarter()
 
     def add_rep(self):
         d = Dialog(self, "Ersatzpflegeperson", [("name", "Name"), ("street", "Strasse"), ("house_number", "Hausnummer"), ("postal_code", "PLZ"), ("city", "Ort")])
@@ -5347,9 +5402,10 @@ class App(tk.Tk):
             month = self.month_var.get()
             if not self.validate_month_entry(d.result, month):
                 return
+            previous_months = deepcopy(self.current_months())
             self.current_months()[month].append(normalize_month_entry(d.result))
-            self.sync_root_snapshots()
-            self.refresh_month()
+            if not self.persist_month_changes(previous_months):
+                return
             status_text = "Krankenhaus-Tag" if self.entry_status(d.result) == ENTRY_STATUS_HOSPITAL else "Monatseintrag"
             self.status_var.set(f"{status_text} gespeichert")
 
@@ -5365,17 +5421,45 @@ class App(tk.Tk):
             month = self.month_var.get()
             if not self.validate_month_entry(d.result, month, editing_index=i):
                 return
+            previous_months = deepcopy(self.current_months())
             rows[i] = normalize_month_entry(d.result)
-            self.sync_root_snapshots()
-            self.refresh_month()
-            self.status_var.set("Monatseintrag aktualisiert")
+            if self.persist_month_changes(previous_months):
+                self.status_var.set("Monatseintrag aktualisiert und gespeichert")
 
     def del_month_row(self):
         i = self.selected_index(self.month_tree)
         if i is not None:
+            previous_months = deepcopy(self.current_months())
             del self.current_months()[self.month_var.get()][i]
-            self.sync_root_snapshots()
-            self.refresh_month()
+            if self.persist_month_changes(previous_months):
+                self.status_var.set("Monatseintrag entfernt und gespeichert")
+
+    def persist_month_changes(self, previous_months):
+        self.sync_root_snapshots()
+        while True:
+            try:
+                if self.current_file:
+                    self.write_project_file(self.current_file, self.data)
+                    saved = True
+                else:
+                    saved = self.save_json()
+                if saved:
+                    self.refresh_month()
+                    return True
+                break
+            except ProjectChangedError as error:
+                self.diagnostics.report("Automatisches Speichern – Projektkonflikt", error)
+                messagebox.showwarning("Projektdatei geändert", "Die Datei wurde außerhalb dieses Fensters geändert. Die Eingabe wird verworfen. Bitte öffne den aktuellen Stand erneut und wiederhole die Änderung.", parent=self)
+                break
+            except Exception as error:
+                self.diagnostics.report("Automatisches Speichern", error)
+                if not messagebox.askretrycancel("Speichern fehlgeschlagen", "Die Projektdatei blieb beim letzten gespeicherten Stand. Wähle Wiederholen, um die Eingabe erneut zu speichern, oder Abbrechen, um die Eingabe zu verwerfen.", parent=self):
+                    break
+        self.current_customer_record()["months"] = previous_months
+        self.sync_root_snapshots()
+        self.refresh_month()
+        self.status_var.set("Änderung nicht gespeichert")
+        return False
 
     def new_file(self):
         self.current_file = ""
@@ -5420,14 +5504,15 @@ class App(tk.Tk):
                 filetypes=[("Geschützte Projektdateien", "*.vhp")],
             )
         if not path:
-            return
+            return False
         target = Path(path)
         if target.suffix.lower() != ".vhp":
             target = target.with_suffix(".vhp")
-        self.write_project_file(target, self.data)
-        self.current_file = str(target)
+        self.current_file_revision = self.write_project_file(target, self.data)
+        self.current_file = str(target.resolve())
         self.update_privacy_status_label()
         self.status_var.set("Geschützte Projektdatei gespeichert")
+        return True
 
     def save_secure_project(self):
         self.apply_base()
@@ -5443,8 +5528,8 @@ class App(tk.Tk):
         target = Path(path)
         if target.suffix.lower() != ".vhp":
             target = target.with_suffix(".vhp")
-        self.write_project_file(target, self.data)
-        self.current_file = str(target)
+        self.current_file_revision = self.write_project_file(target, self.data)
+        self.current_file = str(target.resolve())
         self.update_privacy_status_label()
         self.status_var.set("Geschützte Projektdatei gespeichert")
 
@@ -6384,31 +6469,16 @@ class App(tk.Tk):
         self.open_pdf_file(pdf_path)
 
     def print_quarter_claim(self):
+        self.show_main_tab(self.tab_quarters)
+        self.refresh_quarter()
+
+    def export_selected_quarter(self):
         self.apply_base()
-        if not self.require_billing_care_grade():
-            return
-        day = self.month_number(self.month_var.get())
-        dialog = tk.Toplevel(self)
-        dialog.title("Quartalsabrechnung PDF")
-        dialog.transient(self)
-        _, body = build_dialog_shell(dialog, "Quartalsabrechnung PDF", "Wähle das Quartal, dessen Einsätze du abrechnen möchtest.")
-        quarter = tk.IntVar(dialog, value=(day - 1) // 3 + 1)
-        for number in range(1, 5):
-            months = billing_2027.quarter_months(number)
-            ttk.Radiobutton(body, text=f"{number}. Quartal · {GERMAN_MONTH_NAMES[months.start]} bis {GERMAN_MONTH_NAMES[months.stop - 1]}", variable=quarter, value=number).pack(anchor="w", pady=3)
+        if self.require_billing_care_grade() and self.confirm_privacy_ready("Quartalsabrechnung PDF"):
+            self.export_quarter_claim(self.quarter_var.get())
 
-        def create_pdf():
-            chosen = quarter.get()
-            dialog.destroy()
-            if self.confirm_privacy_ready("Quartalsabrechnung PDF"):
-                self.export_quarter_claim(chosen)
-
-        ttk.Button(body, text="PDF erstellen", command=create_pdf).pack(anchor="e", pady=(12, 0))
-        dialog.grab_set()
-
-    def export_quarter_claim(self, quarter):
-        base = self.current_base()
-        year = int(base["year"])
+    def quarter_claim_entries(self, quarter):
+        year = int(self.current_base()["year"])
         months = billing_2027.quarter_months(quarter)
         entries = []
         for group in self.current_months().values():
@@ -6416,13 +6486,20 @@ class App(tk.Tk):
                 date = self.parse_entry_date(entry.get("date"))
                 if date and date.year == year and date.month in months and self.entry_status(entry) == ENTRY_STATUS_BILLABLE:
                     entries.append((date, self.entry_total_hours(entry), self.entry_total_cost(entry)))
+        return sorted(entries)
+
+    def export_quarter_claim(self, quarter):
+        base = self.current_base()
+        year = int(base["year"])
+        months = billing_2027.quarter_months(quarter)
+        entries = self.quarter_claim_entries(quarter)
         if not entries:
             messagebox.showinfo("Quartalsabrechnung PDF", "In diesem Quartal sind keine abrechenbaren Einsätze erfasst.", parent=self)
             return
 
         styles = self.build_pdf_styles()
         rows = [[self.pdf_paragraph(label, styles["cell_bold"]) for label in ("Einsatzdatum", "Stunden", "Erfasste Kosten")]]
-        for date, hours, cost in sorted(entries):
+        for date, hours, cost in entries:
             rows.append([date.strftime("%d.%m.%Y"), self.fmt(hours), self.money_fmt(cost)])
         rows.append(["Summe", self.fmt(sum(row[1] for row in entries)), self.money_fmt(sum(row[2] for row in entries))])
         width = A4[0] - 40 * mm
